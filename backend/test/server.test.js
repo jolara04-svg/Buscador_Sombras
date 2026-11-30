@@ -75,6 +75,21 @@ async function request(route) {
 }
 
 describe('API backend', () => {
+  it('muestra ocupación desconocida para los aparcamientos cercanos', async () => {
+    const parking = places.find(place => place.tipo === 'Parking' || place.tipo === 'Parking en Calle');
+    const response = await request(`/api/parkings?lat=${parking.lat}&lon=${parking.lon}&hora=12`);
+    assert.equal(response.status, 200);
+    const parkings = await response.json();
+    const result = parkings.find(place => place.id === parking.id);
+    assert.ok(result);
+    assert.equal(result.probabilidad, null);
+  });
+
+  it('rechaza solicitudes para un aparcamiento inexistente', async () => {
+    const response = await fetch(`${baseUrl}/api/parkings/inexistente/request`, { method: 'POST' });
+    assert.equal(response.status, 404);
+  });
+
   it('valida las rutas sin cargar el addon nativo', async () => {
     const response=await fetch(`${baseUrl}/api/routes`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source:'a',target:'b'})});
     assert.equal(response.status,400);

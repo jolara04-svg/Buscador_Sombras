@@ -8,6 +8,7 @@ import { disposeChunk } from './chunk-stream';
 import { sourceEnabled, sourceOpacity, tileSourceUrl, type ShadowSourceSelection } from './shadow-map-sources';
 import type { ShadowLayerSelection, ShadowLayerWeights } from './shadow-settings';
 import { ShadowLayerControls } from './ShadowLayerControls';
+import { BACKEND_URL } from '@/constants/backend';
 
 type Props = Mapa2DProps & { chunkURL: string; azimuth: number; elevation: number; sources?: ShadowSourceSelection; weights?: ShadowLayerWeights; onSelectionChange?: (selection: ShadowLayerSelection) => void; onWeightChange?: (layer: 'buildings' | 'trees', value: number) => void };
 type Overlay = {
@@ -176,7 +177,7 @@ export function ShadowMap({ chunkURL, azimuth, elevation, sources, weights, onSe
       } catch (loadError) {
         if (active && isOrigin(tile)) {
           console.warn(`No se pudo cargar el chunk central de ${source}:`, loadError);
-          setError('No se pudieron cargar las capas 3D de esta zona.');
+          setError(`No se pudieron cargar las capas 3D desde ${BACKEND_URL}. Comprueba la conexión y vuelve a intentarlo.`);
         }
       } finally {
         loadingTiles.delete(key);
@@ -260,7 +261,7 @@ export function ShadowMap({ chunkURL, azimuth, elevation, sources, weights, onSe
     <div style={{ position: 'relative', width: '100%', height: '100%', flex: 1, overflow: 'hidden' }}>
       <Mapa2D {...mapProps} onViewportChange={setViewport} />
       <canvas ref={canvas} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }} />
-      {error && <div role="status" style={{ position: 'absolute', bottom: 28, left: 12, background: 'white', padding: 8 }}>{error}</div>}
+      {error && <div role="status" style={{ position: 'absolute', bottom: 28, left: 12, right: 12, background: 'white', padding: 8, overflowWrap: 'anywhere' }}>{error}</div>}
       {sources && weights && onSelectionChange && onWeightChange && <ShadowLayerControls selection={sources} weights={weights} onSelectionChange={onSelectionChange} onWeightChange={onWeightChange} />}
     </div>
   );

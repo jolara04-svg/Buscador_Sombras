@@ -122,20 +122,18 @@ describe('HU18 - registrar consultas de aparcamiento', () => {
     assert.equal(persistedStats[parkingId]['8'], initialHourEight + 1);
   });
 
-  it('acepta un identificador nuevo y crea su contador inicial', async () => {
+  it('rechaza un identificador desconocido sin escribir estadísticas', async () => {
     const newParkingId = 'hu18-test-parking';
+    const previousStats = fs.readFileSync(statsPath, 'utf8');
     const response = await request(`/api/parkings/${newParkingId}/request?hora=21`, {
       method: 'POST',
     });
 
-    assert.equal(response.status, 200);
+    assert.equal(response.status, 404);
     assert.deepEqual(await response.json(), {
-      success: true,
-      hora: 21,
-      contadorActual: 1,
+      error: 'Aparcamiento no encontrado.',
     });
 
-    const persistedStats = JSON.parse(fs.readFileSync(statsPath, 'utf8'));
-    assert.equal(persistedStats[newParkingId]['21'], 1);
+    assert.equal(fs.readFileSync(statsPath, 'utf8'), previousStats);
   });
 });

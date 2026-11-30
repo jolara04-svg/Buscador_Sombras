@@ -117,94 +117,28 @@ export default function SolarCalculatorScreen() {
   // Estado para el toggle de visualización de parkings
   const [mostrarParkings, setMostrarParkings] = useState(false);
   // Estado para almacenar los parkings cercanos
-  const [parkings, setParkings] = useState<any[]>([]);
+  const [parkingResult, setParkingResult] = useState<{ url: string; items: any[] } | null>(null);
   const [ubicacionActual, setUbicacionActual] = useState<{ lat: number; lon: number } | null>(null);
   const [usarUbicacionActual, setUsarUbicacionActual] = useState(true);
 
-  /**
-   * Función asíncrona para cargar parkings cercanos desde el backend.
-   * @param {number} lat - Latitud
-   * @param {number} lon - Longitud
-   */
-  // const cargarParkings = async (lat: number, lon: number) => {
-  const cargarParkings = async (lat: number, lon: number, hora?: string) => {
-    try {
-      // const response = await fetch(`http://localhost:3000/api/parkings?lat=${lat}&lon=${lon}&radius=500`);
-      const horaQuery = hora ? `&hora=${encodeURIComponent(hora)}` : '';
-      const response = await fetch(`http://localhost:3000/api/parkings?lat=${lat}&lon=${lon}&radius=500${horaQuery}`);
-      if (!response.ok) {
-        throw new Error('Error al cargar parkings');
-      }
-      const data = await response.json();
-      // setParkings(Array.isArray(data) ? data : data.parkings || []);
-      const lista = Array.isArray(data) ? data : data.parkings || [];
-      const horaBase = hora ? parseInt(hora.split(':')[0], 10) : new Date().getHours();
-      const franjaFallback = `${String(horaBase).padStart(2, '0')}:00 - ${String((horaBase + 1) % 24).padStart(2, '0')}:00`;
-      setParkings(
-        lista.map((p: any) => ({
-          ...p,
-          franjaHoraria: p.franjaHoraria || franjaFallback,
-        }))
-      );
-    } catch (error) {
-      console.warn('No se pudieron cargar los parkings:', error);
-      setParkings([]);
-    }
-  };
-
-
-  // const registrarSolicitudParking = async (item: any, lat: number, lon: number) => {
-  const registrarSolicitudParking = async (item: any, lat: number, lon: number, hora?: string) => {
+  const registrarSolicitudParking = async (item: any, hora?: string) => {
     if ((item.tipo === 'Parking' || item.tipo === 'Parking en Calle') && item.id != null) {
       try {
-        // await fetch(`http://localhost:3000/api/parkings/${item.id}/request`, {
         const horaQuery = hora ? `?hora=${encodeURIComponent(hora)}` : '';
-        await fetch(`http://localhost:3000/api/parkings/${item.id}/request${horaQuery}`, {
+        const response = await fetch(`${BACKEND_URL}/api/parkings/${encodeURIComponent(item.id)}/request${horaQuery}`, {
           method: 'POST',
         });
-        if (mostrarParkings) {
-          // cargarParkings(lat, lon);
-          cargarParkings(lat, lon, hora);
-        }
+        if (!response.ok) throw new Error(`Solicitud de aparcamiento rechazada (HTTP ${response.status})`);
       } catch (error) {
         console.warn('No se pudo registrar la solicitud de parking:', error);
       }
     }
   };
 
-  // Cargar parkings según el modo activo (lugar consultado o destino de la ruta) y limpiar si se desactiva
-  // useEffect(() => {
-    // if (mostrarParkings) {
-    //   const lat = parseFloat(latitude);
-    //   const lon = parseFloat(longitude);
-    //   if (!isNaN(lat) && !isNaN(lon)) {
-    //     cargarParkings(lat, lon);
-    //   }
-    // } else {
-    // if (!mostrarParkings) {
-    //   setParkings([]);
-    //   return;
-    // }
-  // }, [mostrarParkings, latitude, longitude]);
-    // if (modoBusqueda === 'ruta') {
-    //   if (destino) {
-    //     cargarParkings(destino.lat, destino.lon);
-    //   } else {
-    //     setParkings([]);
-    //   }
-    //   return;
-    // }
-
-    // const lat = parseFloat(latitude);
-    // const lon = parseFloat(longitude);
-    // if (!isNaN(lat) && !isNaN(lon)) {
-    //   cargarParkings(lat, lon);
-    // }
-  // }, [mostrarParkings, modoBusqueda, destino, latitude, longitude]);
-
   // Estados para el buscador de lugares y debounce
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchRequestRef = useRef(0);
   useEffect(() => () => {
@@ -280,29 +214,6 @@ export default function SolarCalculatorScreen() {
   const [modoSeleccion, setModoSeleccion] = useState<'solar' | 'origen' | 'destino'>('solar');
   const origenSeleccionado = usarUbicacionActual ? ubicacionActual : origen;
 
-  // Cargar parkings según el modo activo (lugar consultado o destino de la ruta) y limpiar si se desactiva
-  useEffect(() => {
-    if (!mostrarParkings) {
-      setParkings([]);
-      return;
-    }
-
-    if (modoBusqueda === 'ruta') {
-      if (destino) {
-        cargarParkings(destino.lat, destino.lon);
-      } else {
-        setParkings([]);
-      }
-      return;
-    }
-
-    const lat = parseFloat(latitude);
-    const lon = parseFloat(longitude);
-    if (!isNaN(lat) && !isNaN(lon)) {
-      cargarParkings(lat, lon);
-    }
-  }, [mostrarParkings, modoBusqueda, destino, latitude, longitude]);
-
   // Formateo de la fecha (YYYY-MM-DD)
   const [fechaOperacion, setFechaOperacion] = useState(
     new Date().toISOString().split('T')[0]
@@ -320,28 +231,44 @@ export default function SolarCalculatorScreen() {
     ? horaOperacion.trim()
     : undefined;
 
-  // Cargar parkings según el modo activo y la hora seleccionada, y limpiar si se desactiva
+  const parkingLat = modoBusqueda === 'ruta' ? destino?.lat : parseFloat(latitude);
+  const parkingLon = modoBusqueda === 'ruta' ? destino?.lon : parseFloat(longitude);
+  const parkingHourQuery = horaParking ? `&hora=${encodeURIComponent(horaParking)}` : '';
+  const parkingUrl = mostrarParkings && Number.isFinite(parkingLat) && Number.isFinite(parkingLon)
+    ? `${BACKEND_URL}/api/parkings?lat=${parkingLat}&lon=${parkingLon}&radius=500${parkingHourQuery}`
+    : null;
+  const parkings = parkingResult?.url === parkingUrl ? parkingResult.items : undefined;
+
   useEffect(() => {
-    if (!mostrarParkings) {
-      setParkings([]);
-      return;
-    }
+    if (!parkingUrl) return;
+    const controller = new AbortController();
 
-    if (modoBusqueda === 'ruta') {
-      if (destino) {
-        cargarParkings(destino.lat, destino.lon, horaParking);
-      } else {
-        setParkings([]);
+    const loadParkings = async () => {
+      try {
+        const response = await fetch(parkingUrl, { signal: controller.signal });
+        if (!response.ok) throw new Error(`Error al cargar aparcamientos (HTTP ${response.status})`);
+        const data = await response.json();
+        const items = Array.isArray(data) ? data : data.parkings || [];
+        const hour = horaParking ? Number(horaParking.split(':')[0]) : new Date().getHours();
+        const formatHour = (value: number) => `${String(value).padStart(2, '0')}:00`;
+        const franjaHoraria = `${formatHour(hour)} - ${formatHour((hour + 1) % 24)}`;
+        if (!controller.signal.aborted) {
+          setParkingResult({
+            url: parkingUrl,
+            items: items.map((item: any) => ({ ...item, franjaHoraria: item.franjaHoraria || franjaHoraria })),
+          });
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.warn('No se pudieron cargar los parkings:', error);
+          setParkingResult({ url: parkingUrl, items: [] });
+        }
       }
-      return;
-    }
+    };
 
-    const lat = parseFloat(latitude);
-    const lon = parseFloat(longitude);
-    if (!isNaN(lat) && !isNaN(lon)) {
-      cargarParkings(lat, lon, horaParking);
-    }
-  }, [mostrarParkings, modoBusqueda, destino, latitude, longitude, horaParking]);
+    void loadParkings();
+    return () => controller.abort();
+  }, [parkingUrl, horaParking]);
 
   const [rutas,setRutas]=useState<MapRoutes|null>(null);
   const contextoRuta=JSON.stringify([origenSeleccionado?.lat,origenSeleccionado?.lon,destino?.lat,destino?.lon,fechaOperacion,horaOperacion]);
@@ -412,15 +339,12 @@ export default function SolarCalculatorScreen() {
   };
 
 
-  useEffect(() => {
+  const reiniciarSimulacionEnPausa = (inicio: string) => {
     if (isPlaying) return;
-    const minInicio = parseMinutos(horaInicio);
+    const minInicio = parseMinutos(inicio);
     setTiempoActualMinutos(minInicio);
-    if (simulacionActiva) {
-      actualizarSolPorMinutos(minInicio);
-    }
-  }, [horaInicio, horaFin]);
-
+    if (simulacionActiva) actualizarSolPorMinutos(minInicio);
+  };
 
   /**
    * Bucle de tiempo para la animación de simulación horaria (10 segundos totales en TOTAL_FRAMES frames).
@@ -546,13 +470,18 @@ export default function SolarCalculatorScreen() {
     try {
       const response = await fetch(`${BACKEND_URL}/api/search?q=${encodeURIComponent(text.trim())}`);
       if (!response.ok) {
-        throw new Error('Error en la búsqueda');
+        if (requestId === searchRequestRef.current) {
+          setSearchError(`El servidor ${BACKEND_URL} devolvió un error de búsqueda (HTTP ${response.status}).`);
+        }
+        return;
       }
       const data = await response.json();
       if (requestId === searchRequestRef.current) setSearchResults(data);
     } catch (error) {
       console.error('Error buscando lugares:', error);
-      if (requestId === searchRequestRef.current) setSearchResults([]);
+      if (requestId === searchRequestRef.current) {
+        setSearchError(`No se pudo completar la búsqueda en ${BACKEND_URL}. Comprueba que el backend está en marcha.`);
+      }
     } finally {
       if (requestId === searchRequestRef.current) setIsSearching(false);
     }
@@ -561,6 +490,7 @@ export default function SolarCalculatorScreen() {
   // Manejador de cambio de texto en el buscador con debounce de 300ms
   const handleTextChange = (text: string) => {
     const requestId = ++searchRequestRef.current;
+    setSearchError(null);
     setSearchResults([]);
     setIsSearching(text.trim().length >= 2);
     if (searchTimeoutRef.current) {
@@ -580,6 +510,7 @@ export default function SolarCalculatorScreen() {
 
   const cerrarBusqueda = () => {
     searchRequestRef.current++;
+    setSearchError(null);
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     setSearchResults([]);
     setIsSearching(false);
@@ -609,7 +540,7 @@ export default function SolarCalculatorScreen() {
         setResult(calculateSunPosition(selectedDate, lat, lon));
       }
       // registrarSolicitudParking(item, lat, lon);
-      registrarSolicitudParking(item, lat, lon, horaParking);
+      registrarSolicitudParking(item, horaParking);
       // Si el botón de parkings está activo, cargar parkings cercanos
       // if (mostrarParkings) {
       //   cargarParkings(lat, lon);
@@ -627,7 +558,7 @@ export default function SolarCalculatorScreen() {
         //   cargarParkings(lat, lon);
         // }
         // registrarSolicitudParking(item, lat, lon);
-        registrarSolicitudParking(item, lat, lon, horaParking);
+        registrarSolicitudParking(item, horaParking);
       } else if (tipoBusquedaRuta === 'origen') {
         setUsarUbicacionActual(false);
         setOrigen({ lat, lon });
@@ -987,11 +918,13 @@ export default function SolarCalculatorScreen() {
       </View>*/}
 
       {/* Panel desplegable con resultados de búsqueda clicables (solo se muestra si hay búsqueda activa y resultados/carga) */}
-      {(((modoBusqueda === 'lugar' && busqueda.trim().length >= 2) || (modoBusqueda === 'ruta' && ((tipoBusquedaRuta === 'destino' && busquedaDestino.trim().length >= 2) || (tipoBusquedaRuta === 'origen' && busquedaOrigen.trim().length >= 2)))) && (isSearching || searchResults.length > 0)) && (
+      {(((modoBusqueda === 'lugar' && busqueda.trim().length >= 2) || (modoBusqueda === 'ruta' && ((tipoBusquedaRuta === 'destino' && busquedaDestino.trim().length >= 2) || (tipoBusquedaRuta === 'origen' && busquedaOrigen.trim().length >= 2)))) && (isSearching || searchError || searchResults.length > 0)) && (
         <View style={styles.searchResultsContainer}>
           <ScrollView ref={searchScrollRef} style={styles.searchResultsScroll} nestedScrollEnabled>
             {isSearching ? (
               <Text style={styles.searchStatusText}>Buscando...</Text>
+            ) : searchError ? (
+              <Text accessibilityRole="alert" style={styles.searchStatusText}>{searchError}</Text>
             ) : (
               searchResults.map((item, index) => (
                 <Pressable
@@ -1197,6 +1130,7 @@ export default function SolarCalculatorScreen() {
                   const regex = /^([0-1]?[0-9]|2[0-3])?:?[0-5]?[0-9]?$/;
                   if (regex.test(text) || text === '') {
                     setHoraInicio(text);
+                    reiniciarSimulacionEnPausa(text);
                   }
                 }}
                 onBlur={() => {
@@ -1204,6 +1138,7 @@ export default function SolarCalculatorScreen() {
                   const fullRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
                   if (!fullRegex.test(horaInicio)) {
                     setHoraInicio('00:00');
+                    reiniciarSimulacionEnPausa('00:00');
                   }
                 }}
                 placeholder="00:00"
@@ -1241,6 +1176,7 @@ export default function SolarCalculatorScreen() {
                   const regex = /^([0-1]?[0-9]|2[0-3])?:?[0-5]?[0-9]?$/;
                   if (regex.test(text) || text === '') {
                     setHoraFin(text);
+                    reiniciarSimulacionEnPausa(horaInicio);
                   }
                 }}
                 onBlur={() => {
@@ -1248,6 +1184,7 @@ export default function SolarCalculatorScreen() {
                   const fullRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
                   if (!fullRegex.test(horaFin)) {
                     setHoraFin('23:59');
+                    reiniciarSimulacionEnPausa(horaInicio);
                   }
                 }}
                 placeholder="23:59"

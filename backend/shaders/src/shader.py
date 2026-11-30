@@ -54,7 +54,6 @@ def castShadows(vertices:np.array, matrix:np.array, length:int, *args)->pygame.S
     glDrawArrays(GL_TRIANGLES, 0, length)
     res=np.empty((256, 256), np.int8)
     glReadPixels(0, 0, 256, 256, GL_RED, GL_BYTE, res)
-    print(res)
     return res
 
 def getShadeAt(surface, x, y):

@@ -71,7 +71,7 @@ describe('HU17 - consulta de aparcamientos cercanos', () => {
     assert.match((await response.json()).error, /lat.*lon.*válidos/i);
   });
 
-  it('devuelve aparcamientos dentro del radio, ordenados y con disponibilidad horaria', async () => {
+  it('devuelve aparcamientos ordenados dentro del radio, con franja y ocupación desconocida', async () => {
     const response = await request(
       '/api/parkings?lat=40.4201752&lon=-3.6994808&radius=250&hora=14:30',
     );
@@ -89,8 +89,7 @@ describe('HU17 - consulta de aparcamientos cercanos', () => {
     for (const parking of parkings) {
       assert.ok(parkingIds.has(parking.id), `${parking.id} debe ser un aparcamiento`);
       assert.ok(parking.distancia <= 250, 'No debe superar el radio solicitado');
-      assert.equal(typeof parking.probabilidad, 'number');
-      assert.ok(parking.probabilidad >= 0 && parking.probabilidad <= 100);
+      assert.equal(parking.probabilidad, null);
       assert.equal(parking.franjaHoraria, '14:00 - 15:00');
     }
 
@@ -102,7 +101,6 @@ describe('HU17 - consulta de aparcamientos cercanos', () => {
     const calleDelClavel = parkings.find(parking => parking.id === 4487807);
     assert.ok(calleDelClavel, 'Debe devolver Calle del Clavel en su propio punto');
     assert.equal(calleDelClavel.distancia, 0);
-    assert.equal(calleDelClavel.probabilidad, 96);
   });
 
   it('limita a treinta resultados aunque el radio abarque toda la ciudad', async () => {

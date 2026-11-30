@@ -18,7 +18,7 @@ const layerNames = {
 };
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT ?? 3000);
 const ZOOM = 16;
 
 // Línea necesaria para usar desde web por seguridad en browsers.
@@ -207,7 +207,7 @@ app.get('/api/search', (req, res) => {
 
 // -------------------------------------------------------------
 // Endpoint de Parkings: GET /api/parkings?lat=...&lon=...&radius=...
-// Devuelve parkings cercanos con probabilidad de disponibilidad calculada.
+// Devuelve parkings cercanos. La ocupación requiere una fuente de datos propia.
 // -------------------------------------------------------------
 app.get('/api/parkings', (req, res) => {
   const lat = parseFloat(req.query.lat);
@@ -225,12 +225,8 @@ app.get('/api/parkings', (req, res) => {
   const horaFinStr = `${String((horaConsulta + 1) % 24).padStart(2, '0')}:00`;
   const franjaHoraria = `${horaInicioStr} - ${horaFinStr}`;
 
-  const parkingsConDistanciaYProbabilidad = parkingsDisponibles.map(parking => {
+  const parkingsConDistancia = parkingsDisponibles.map(parking => {
     const distancia = calcularDistanciaHaversine(lat, lon, parking.lat, parking.lon);
-    const statsId = String(parking.id);
-    // const contador = (parkingStats[statsId] && parkingStats[statsId][horaActual]) || 0;
-    const contador = (parkingStats[statsId] && parkingStats[statsId][horaConsulta]) || 0;
-    const probabilidad = Math.max(0, 1 - (contador / 50));
 
     return {
       id: parking.id,
@@ -238,12 +234,12 @@ app.get('/api/parkings', (req, res) => {
       lat: parking.lat,
       lon: parking.lon,
       distancia: Math.round(distancia),
-      probabilidad: Math.round(probabilidad * 100),
+      probabilidad: null,
       franjaHoraria,
     };
   });
 
-  const parkingsFiltrados = parkingsConDistanciaYProbabilidad
+  const parkingsFiltrados = parkingsConDistancia
     .filter(p => p.distancia <= radius)
     .sort((a, b) => a.distancia - b.distancia)
     .slice(0, 30);
@@ -257,20 +253,22 @@ app.get('/api/parkings', (req, res) => {
 // -------------------------------------------------------------
 app.post('/api/parkings/:id/request', (req, res) => {
   const parkingId = String(req.params.id);
-  // const horaActual = new Date().getHours();
+  const parking = placesData.find(place => String(place.id) === parkingId
+    && (place.tipo === 'Parking' || place.tipo === 'Parking en Calle'));
+  if (!parking) {
+    return res.status(404).json({ error: 'Aparcamiento no encontrado.' });
+  }
   const horaConsulta = obtenerHoraConsulta(req.query.hora);
 
   if (!parkingStats[parkingId]) {
     parkingStats[parkingId] = {};
   }
 
-  // parkingStats[parkingId][horaActual] = (parkingStats[parkingId][horaActual] || 0) + 1;
   parkingStats[parkingId][horaConsulta] = (parkingStats[parkingId][horaConsulta] || 0) + 1;
   guardarEstadisticas();
 
   res.json({
     success: true,
-    // contadorActual: parkingStats[parkingId][horaActual],
     hora: horaConsulta,
     contadorActual: parkingStats[parkingId][horaConsulta],
   });

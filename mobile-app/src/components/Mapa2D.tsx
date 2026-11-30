@@ -18,7 +18,7 @@ interface Mapa2DProps {
     lat: number;
     lon: number;
     nombre: string;
-    probabilidad: number | string;
+    probabilidad: number | string | null;
     franjaHoraria?: string;
   }>;
 }
@@ -138,7 +138,7 @@ export function Mapa2D({ onSeleccionarCoordenada, initialLat = 40.4168, initialL
             var franjaTexto = p.franjaHoraria
               ? '<br/>Franja horaria: ' + escapeHtml(p.franjaHoraria)
               : '';
-            var mensaje = escapeHtml(p.nombre) + ': ' + escapeHtml(p.probabilidad) + '% libre' + franjaTexto;
+            var mensaje = escapeHtml(p.nombre) + ': Sin datos de ocupación' + franjaTexto;
             // parkingMarker.bindPopup(mensaje);
 
             // Al hacer clic en un marcador de parking en móvil, enviar postMessage con la información

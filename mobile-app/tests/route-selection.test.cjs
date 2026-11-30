@@ -19,7 +19,7 @@ function screen(){
     useEffect(fn,deps){const i=cursor++,previous=slots[i];if(!previous||deps.some((d,j)=>!Object.is(d,previous.deps[j]))){slots[i]={deps};effects.push(()=>{previous?.cleanup?.();slots[i].cleanup=fn();});}},
   };
   const jsx=(type,props)=>({type,props:props||{}});
-  const native={StyleSheet:{create:s=>s},Platform:{OS:'web'}};
+  const native={StyleSheet:{create:s=>s},Platform:{OS:'web',select:options=>options.web??options.default}};
   for(const name of ['Text','View','TextInput','Button','ScrollView','Pressable'])native[name]=name;
   const modules={react,'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':native,'expo-location':{},'@react-native-community/slider':{default:'Slider'},
     '@/components/RouteControls':{RouteControls:'RouteControls'},
@@ -35,7 +35,7 @@ function screen(){
   new Function('require','exports','navigator','fetch','setTimeout','clearTimeout','setInterval','clearInterval','alert',compiled)(
     name=>{assert.ok(name in modules,`Dependencia no simulada: ${name}`);return modules[name];},exports,
     {geolocation:{getCurrentPosition:(success,failure)=>{gps={success,failure};}}},
-    url=>new Promise(resolve=>requests.push({url,reply:items=>resolve({ok:true,json:async()=>items})})),
+    url=>new Promise(resolve=>requests.push({url,reply:(items,status=200)=>resolve({ok:status===200,status,json:async()=>items})})),
     fn=>{timers.set(++timerId,fn);return timerId;},id=>timers.delete(id),()=>0,()=>{},()=>{});
   function render(){cursor=0;const tree=exports.default();while(effects.length)effects.shift()();return tree;}
   function all(node,predicate,result=[]){if(Array.isArray(node)){for(const n of node)all(n,predicate,result);}else if(node&&typeof node==='object'){if(predicate(node))result.push(node);all(node.props?.children,predicate,result);}return result;}
@@ -54,11 +54,15 @@ function screen(){
   };
 }
 const gps={lat:40.45,lon:-3.73},destination={nombre:'Biblioteca',tipo:'universidad',lat:40.4526,lon:-3.7334};
-test('elegir un lugar en 2D lo convierte en destino y conserva el origen GPS',async()=>{
-  const s=screen();s.gps(gps);s.place().onChangeText('Biblioteca');await s.tick();s.requests[0].reply([destination]);await s.tick();s.choose('Biblioteca');
+test('elegir un resultado como destino conserva el origen GPS',async()=>{
+  const s=screen();s.gps(gps);s.button('Elegir origen y destino').onPress();s.field('Destino de la ruta').onChangeText('Biblioteca');await s.tick();s.requests[0].reply([destination]);await s.tick();s.choose('Biblioteca');
   assert.equal(s.map().modoBusqueda,'ruta');assert.deepEqual(s.map().origen,gps);assert.deepEqual(s.map().destino,{lat:destination.lat,lon:destination.lon});
   assert.equal(s.field('Origen de la ruta').value,'Mi ubicación actual');assert.equal(s.field('Destino de la ruta').value,'Biblioteca');
   s.field('Destino de la ruta').onChangeText('Otra biblioteca');assert.equal(s.map().destino,null);
+});
+test('el buscador de lugares indica la URL cuando falla el servidor',async()=>{
+  const s=screen();s.place().onChangeText('Biblioteca');await s.tick();s.requests[0].reply(null,503);await s.tick();
+  assert.ok(s.names().some(value=>typeof value==='string'&&value.includes('http://test')&&value.includes('503')));
 });
 test('sin permiso de GPS no se usa Madrid como origen; puede elegirse uno manual',async()=>{
   const s=screen();s.deny();s.button('Elegir origen y destino').onPress();assert.equal(s.map().origen,null);
