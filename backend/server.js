@@ -237,6 +237,7 @@ app.get('/api/parkings', (req, res) => {
       lon: parking.lon,
       distancia: Math.round(distancia),
       probabilidad: Math.round(probabilidad * 100),
+      franjaHoraria,
     };
   });
 
