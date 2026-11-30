@@ -1,12 +1,24 @@
 const assert = require('node:assert/strict');
+const net = require('node:net');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { after, before, describe, it } = require('node:test');
 
 const backendDir = path.resolve(__dirname, '..');
 const places = require(path.join(backendDir, 'places.json'));
-const port = 32117;
-const baseUrl = `http://127.0.0.1:${port}`;
+let port;
+let baseUrl;
+
+async function findAvailablePort() {
+  const probe = net.createServer();
+  await new Promise((resolve, reject) => {
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', resolve);
+  });
+  const assignedPort = probe.address().port;
+  await new Promise(resolve => probe.close(resolve));
+  return assignedPort;
+}
 
 async function waitForServer() {
   const deadline = Date.now() + 10000;
@@ -26,6 +38,8 @@ async function request(route) {
 
 let server;
 before(async () => {
+  port = await findAvailablePort();
+  baseUrl = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ['test/server-launcher.js'], {
     cwd: backendDir,
     env: { ...process.env, TEST_PORT: String(port) },

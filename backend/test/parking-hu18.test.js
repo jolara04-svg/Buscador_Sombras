@@ -1,14 +1,29 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const net = require('node:net');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { after, before, describe, it } = require('node:test');
 
 const backendDir = path.resolve(__dirname, '..');
-const statsPath = path.join(backendDir, 'parking_stats.json');
+const sourceStatsPath = path.join(backendDir, 'parking_stats.json');
 const parkingId = '26341193';
-const port = 32118;
-const baseUrl = `http://127.0.0.1:${port}`;
+let statsPath;
+let tempDirectory;
+let port;
+let baseUrl;
+
+async function findAvailablePort() {
+  const probe = net.createServer();
+  await new Promise((resolve, reject) => {
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', resolve);
+  });
+  const assignedPort = probe.address().port;
+  await new Promise(resolve => probe.close(resolve));
+  return assignedPort;
+}
 
 async function waitForServer() {
   const deadline = Date.now() + 10000;
@@ -29,10 +44,19 @@ async function request(route, options) {
 let server;
 let originalStats;
 before(async () => {
-  originalStats = fs.readFileSync(statsPath);
+  tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'buscador-sombras-hu18-'));
+  statsPath = path.join(tempDirectory, 'parking_stats.json');
+  originalStats = fs.readFileSync(sourceStatsPath);
+  fs.writeFileSync(statsPath, originalStats);
+  port = await findAvailablePort();
+  baseUrl = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ['test/server-launcher.js'], {
     cwd: backendDir,
-    env: { ...process.env, TEST_PORT: String(port) },
+    env: {
+      ...process.env,
+      TEST_PORT: String(port),
+      PARKING_STATS_FILE: statsPath,
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   await waitForServer();
@@ -52,7 +76,9 @@ after(async () => {
       });
     });
   }
-  fs.writeFileSync(statsPath, originalStats);
+  if (tempDirectory) {
+    fs.rmSync(tempDirectory, { recursive: true, force: true });
+  }
 });
 
 describe('HU18 - registrar consultas de aparcamiento', () => {

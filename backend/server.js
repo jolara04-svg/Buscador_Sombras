@@ -45,7 +45,9 @@ try {
 
 // Carga de estadísticas de aparcamiento y disponibilidad
 let parkingStats = {};
-const parkingStatsFilePath = path.join(__dirname, 'parking_stats.json');
+const parkingStatsFilePath = process.env.PARKING_STATS_FILE
+  ? path.resolve(process.env.PARKING_STATS_FILE)
+  : path.join(__dirname, 'parking_stats.json');
 
 try {
   if (fs.existsSync(parkingStatsFilePath)) {
