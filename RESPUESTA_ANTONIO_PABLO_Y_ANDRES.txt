@@ -1,0 +1,34 @@
+Respuesta a la revisión técnica de Antonio Bucciarelli Imbrondone, Pablo Hernández Roldan y Andrés Fernández Cordero
+SombrApp · 30 de noviembre de 2026
+
+Gracias por señalar dónde faltaba evidencia para aceptar las historias. Aplicamos los cambios técnicos y dejamos preparada la documentación que aún debe publicarse en GitHub. El commit local 0ac4d3d está pendiente de publicación.
+
+C-01 · Backlog y trazabilidad — Pendiente en GitHub
+Hay que conciliar las 20 historias con las fichas, issues y estados del tablero. Los enlaces a revisar incluyen HU-03.1 con la issue #20, HU-03.2 con la #3 y HU-02 con la #2. Cada historia aceptada debe enlazar la evidencia de que se comprobó su criterio.
+
+M-01 · HU-15, ruta equilibrada — Criterio documentado y caso reproducido
+Con peso w, se minimiza (1 − w) × distancia + w × metros al sol. Las dos magnitudes se expresan en metros. Con peso cero gana la ruta más corta, equivalente a la más rápida bajo el supuesto de velocidad constante.
+
+En el caso del campus, usamos como origen 40.4498328, -3.7332325 y como destino 40.44972, -3.730998. Con un peso del 50 %, la rápida mide 247,71 m y acumula 246,39 m al sol. La equilibrada mide 249,69 m y acumula 181,31 m al sol. Su coste es 215,50 frente a 247,05, por lo que debe ganar. Los ángulos de entrada fueron 35° de elevación y 180° de acimut. Queda actualizar la ficha de HU-15 y registrar la versión, fecha, hora y dispositivo de la demo que se lleve a la Review.
+
+M-01 · HU-18, disponibilidad de aparcamiento — Implementado el caso sin ocupación
+El mapa muestra «Sin datos de ocupación» y la API devuelve una probabilidad desconocida. Las solicitudes se siguen contabilizando por hora. Se verificó que un ID desconocido devuelve 404 sin alterar las estadísticas. Queda acordar una fuente de ocupación, su antigüedad máxima y el caso de aceptación con un recuento conocido. Por ejemplo, con un dato fiable de 8 plazas ocupadas sobre 10, la aplicación debería mostrar 2 plazas libres en el momento de la medición. La aceptación de HU-18 sigue pendiente.
+
+M-02 y M-03 · Gestión de riesgos — Pendiente en la wiki
+Proponemos ID estable, fecha, estado, responsable, señal y respuesta para cada riesgo. Los primeros casos a registrar son cobertura incompleta, fallo del módulo nativo y ocupación desconocida. Hay que revisar las referencias antiguas de S4 y S5 y enlazar la evidencia de cierre cuando exista.
+
+L-01 y M-04 a M-07 · Evidencia por sprint — Pendiente en la wiki
+- S1. Aclarar si «#1» era numeración interna y enlazar la issue correcta si procede.
+- S2. Indicar qué partes de las historias del visor se aceptaron.
+- S3. Contrastar la retrospectiva con el commit 03aad80 e indicar qué pruebas existían, cuáles se ejecutaron y qué faltaba por cubrir.
+- S4. Identificar la versión y el recorrido del prototipo y fechar la integración posterior con la API.
+- S5. Explicar por qué HU-06 y HU-17 figuran en las tareas y registrar el resultado propio al cierre. El sprint seguía abierto en la fecha de vuestra auditoría.
+
+M-08 y M-09 · Planning, Review y retrospectiva — Pendiente de aplicar en equipo
+Para las próximas iteraciones proponemos un objetivo que se pueda demostrar, registrar cambios de alcance y dejar en la Review la versión probada, el resultado y la decisión de aceptación. En la retrospectiva, recoger una acción con responsable y revisarla en el siguiente sprint. Para HU-14, queda fijar dispositivo y punto de inicio si se mantiene el criterio de tres segundos. Aplazamos el ajuste de redacción de HU-04.
+
+M-10 · Definition of Done — Borrador listo para acordar
+Una historia se puede dar por terminada cuando está integrada en una versión identificable, se han comprobado sus criterios de aceptación y la issue enlaza el cambio y el resultado. Para una ruta, se guardan origen, destino, fecha, hora, resultado esperado y observado. Falta que el equipo acuerde el texto y lo publique.
+
+Comprobación de la entrega local
+Pasaron 52 pruebas del backend y 58 de la app. TypeScript pasó sin errores y el lint quedó con cero errores y 17 advertencias.
