@@ -5,6 +5,11 @@ export function createCompactRouter(edges, exposure) {
   const node=id=>{if(!index.has(id)){index.set(id,ids.length);ids.push(id);}return index.get(id);};
   const length=new Float64Array(edges.length), shade=new Float64Array(edges.length), sun=new Float64Array(edges.length);
   edges.forEach((edge,i)=>{
+    if(!exposure){
+      length[i]=edge.lengthM;sun[i]=edge.lengthM;
+      if(edge.forward||edge.reverse)valid.push({a:node(edge.source),b:node(edge.target),i,forward:edge.forward,reverse:edge.reverse});
+      return;
+    }
     const e=exposure[i];
     if(!e||e.cost===null||e.unknownM>1e-7)return;
     if(![e.lengthM,e.shadeM,e.sunM,e.unknownM].every(Number.isFinite)||e.lengthM<0||e.shadeM<0||e.sunM<0||e.unknownM<0||Math.abs(e.lengthM-e.shadeM-e.sunM)>1e-5*Math.max(1,e.lengthM))throw new Error('Exposicion invalida');

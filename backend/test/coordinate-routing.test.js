@@ -116,6 +116,47 @@ test('grafo del campus: los viajes entre extremos de Madrid devuelven 422 sin co
   }
 });
 
+test('el índice espacial encuentra caminos en celdas vecinas y respeta el límite de 100 m', async () => {
+  const { snapRoutePoints } = await snap;
+  const { unproject } = await core;
+  const center = { lat: 40.45, lon: -3.73 };
+  const geometry = [[0, 130], [256, 130]];
+  const network = {
+    config: { center },
+    nodes: [{ id: 'a', xy: geometry[0] }, { id: 'b', xy: geometry[1] }],
+    edges: [{ source: 'a', target: 'b', geometry, lengthM: 256, forward: true, reverse: true }],
+  };
+  const destination = unproject(220, 130, center);
+  const nearby = snapRoutePoints(network, unproject(100, 31, center), destination);
+  assert.ok(Math.abs(nearby.snapped.origin.distanceM - 99) < 1e-6);
+  assert.throws(() => snapRoutePoints(network, unproject(100, 29, center), destination), {
+    status: 422,
+    message: /100 m/,
+  });
+});
+
+test('Madrid: si el camino más cercano está aislado, busca otro camino conectado a menos de 100 m', async () => {
+  const { createRouteService } = await api;
+  const { unproject } = await core;
+  const network = graph();
+  network.nodes.push({ id: 'island-start', xy: [0, -10] }, { id: 'island-end', xy: [10, -10] });
+  network.edges.push({
+    source: 'island-start', target: 'island-end', geometry: [[0, -10], [10, -10]],
+    lengthM: 10, forward: true, reverse: true,
+  });
+  const service = createRouteService({ loadGraph: () => network });
+  const input = {
+    ...await request(),
+    graph: 'madrid',
+    mode: 'fastest',
+    origin: unproject(0, -10, network.config.center),
+  };
+  const route = await service.plan(input);
+  assert.ok(Math.abs(route.snapped.origin.distanceM - 10) < 1e-6);
+  assert.ok(Math.abs(route.lengthM - 100) < 1e-6);
+  assert.deepEqual((await service.plan(input)).geometry, route.geometry);
+});
+
 test('trayecto conectado de 30 km conserva distancia, duración y primer tramo temporal', async () => {
   const { createRouteService } = await api;
   const { unproject } = await core;
@@ -163,4 +204,70 @@ test('coordenadas y parámetros fuera de rango se rechazan antes de cargar el gr
   ]) {
     assert.throws(() => service.plan({ ...input, ...invalid }), message);
   }
+});
+
+test('Madrid: la preferencia del 100 % evalúa el desvío local y deja fuera aristas lejanas', async () => {
+  const { createRouteService } = await api;
+  const { unproject } = await core;
+  const g = graph();
+  const farXY = [15000, 0];
+  g.nodes.push({ id: 'far', xy: farXY });
+  g.edges.push({ source: 'b', target: 'far', geometry: [[100, 0], farXY], lengthM: 14900, forward: true, reverse: true });
+  let calls = 0;
+  const service = createRouteService({
+    loadGraph: () => g,
+    hasCoverage: () => true,
+    getAddon: () => ({
+      getShadow: (lon, lat, endLon, endLat) => {
+        calls++;
+        const corridorEnd = unproject(100, 0, g.config.center).lon;
+        assert.ok(lon <= corridorEnd && endLon <= corridorEnd);
+        return Number(lat > 40.450001 || endLat > 40.450001);
+      },
+    }),
+  });
+  const input = { ...await request(), graph: 'madrid', shadePreference: 1 };
+  const result = await service.plan(input);
+  assert.ok(calls > 0);
+  assert.ok(result.lengthM > 100 && result.lengthM < 130);
+  assert.ok(result.sunM < 1e-7);
+  assert.equal(result.shadow.scope, 'corridor');
+  assert.ok(result.comparison.savedSunM > 99);
+  const repeated = await service.plan(input);
+  assert.equal(repeated.shadow.calls, 0);
+  assert.equal(repeated.shadow.cacheHit, true);
+});
+
+test('Madrid: los tramos sin modelo solar siguen disponibles para la alternativa rápida', async () => {
+  const { createRouteService } = await api;
+  const g = graph();
+  g.edges[0].shadowUnsupported = true;
+  const service = createRouteService({
+    loadGraph: () => g,
+    hasCoverage: () => true,
+    getAddon: () => ({ getShadow: () => 1 }),
+  });
+  const input = { ...await request(), graph: 'madrid' };
+  const quick = await service.plan({ ...input, mode: 'fastest' });
+  const shaded = await service.plan(input);
+  assert.ok(Math.abs(quick.lengthM - 100) < 1e-6);
+  assert.equal(quick.sunM, null);
+  assert.ok(shaded.lengthM > quick.lengthM);
+  assert.equal(shaded.comparison.reason, 'coverage-limited');
+  assert.equal(shaded.comparison.fastest, null);
+  assert.equal(shaded.comparison.savedSunM, null);
+});
+
+test('Madrid: un presupuesto insuficiente conserva la ruta rápida sin acceder al motor nativo', async () => {
+  const { createRouteService } = await api;
+  const service = createRouteService({
+    loadGraph: graph,
+    hasCoverage: () => true,
+    getAddon: () => assert.fail('El presupuesto debe comprobarse antes de acceder al motor nativo'),
+    cityShadowMaxCalls: 1,
+  });
+  const input = { ...await request(), graph: 'madrid', shadePreference: 1 };
+  await assert.rejects(service.plan(input), { status: 422, message: /trayecto más corto/ });
+  const quick = await service.plan({ ...input, mode: 'fastest' });
+  assert.ok(Math.abs(quick.lengthM - 100) < 1e-6);
 });

@@ -113,3 +113,34 @@ test('grafo: identidad OSM, accesos peatonales y direccion propia', async () => 
   assert.equal(graph.edges[1].forward, false);
   assert.equal(graph.edges[1].reverse, true);
 });
+
+test('grafo de Madrid: conserva pasos a distinto nivel para la ruta rápida', async () => {
+  const { buildGraph } = await core;
+  const config = {
+    center: { lat: 40.45, lon: -3.73 },
+    bounds: { south: 40.40, west: -3.80, north: 40.50, east: -3.65 },
+    includeGradeSeparatedWays: true,
+  };
+  const elements = [
+    { type: 'node', id: 1, lat: 40.45, lon: -3.73 },
+    { type: 'node', id: 2, lat: 40.46, lon: -3.73 },
+    { type: 'node', id: 3, lat: 40.47, lon: -3.73 },
+    { type: 'node', id: 4, lat: 40.55, lon: -3.73 },
+    { type: 'way', id: 10, nodes: [1, 2], tags: { highway: 'footway', bridge: 'yes' } },
+    { type: 'way', id: 11, nodes: [2, 3], tags: { highway: 'footway', tunnel: 'yes' } },
+    { type: 'way', id: 12, nodes: [3, 4], tags: { highway: 'footway' } },
+  ];
+  const graph = buildGraph({ elements }, config);
+  assert.deepEqual(graph.edges.map(edge => edge.id), ['10:0', '11:0']);
+  assert.ok(graph.edges.every(edge => edge.shadowUnsupported));
+  const { encodeMadridGraph, decodeMadridGraph } = await import('../experiments/shadow-routing/madrid-graph-format.mjs');
+  const decoded = decodeMadridGraph(JSON.parse(JSON.stringify(encodeMadridGraph(graph))));
+  for (const [index, original] of graph.edges.entries()) {
+    const restored = decoded.edges[index];
+    for (const key of ['source', 'target', 'geometry', 'lengthM', 'forward', 'reverse', 'shadowUnsupported']) {
+      assert.deepEqual(restored[key], original[key]);
+    }
+    assert.equal(restored.originalIndex, index);
+    assert.equal(restored.lengthFraction, 1);
+  }
+});

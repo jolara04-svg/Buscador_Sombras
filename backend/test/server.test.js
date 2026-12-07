@@ -95,6 +95,29 @@ describe('API backend', () => {
     assert.equal(response.status,400);
     assert.match((await response.json()).error,/fecha ISO/);
   });
+
+  for (const [label, origin, destination, minimum, maximum] of [
+    ['Sol a Plaza Mayor', { lat: 40.4168, lon: -3.7038 }, { lat: 40.41545, lon: -3.7074 }, 250, 900],
+    ['Villaverde Alto a Barajas', { lat: 40.3412, lon: -3.7119 }, { lat: 40.4756, lon: -3.5797 }, 18000, 30000],
+  ]) {
+    it(`calcula la ruta peatonal de ${label} con el grafo real de Madrid`, async () => {
+      const response = await fetch(`${baseUrl}/api/routes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          graph: 'madrid', mode: 'fastest', origin, destination, at: '2026-06-21T12:00:00+02:00',
+        }),
+      });
+      const route = await response.json();
+      assert.equal(response.status, 200, route.error);
+      assert.equal(route.graph, 'madrid');
+      assert.ok(route.lengthM > minimum && route.lengthM < maximum);
+      assert.ok(route.geometry.length > 2);
+      assert.ok(route.snapped.origin.distanceM <= 100 && route.snapped.destination.distanceM <= 100);
+      assert.equal(route.sunM, null);
+      assert.equal(route.shadow.provider, 'not-evaluated');
+    });
+  }
   it('devuelve el manifest publicado', async () => {
     const response = await request('/manifest');
     assert.equal(response.status, 200);

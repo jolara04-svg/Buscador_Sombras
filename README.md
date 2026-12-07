@@ -1,6 +1,6 @@
 # SombrApp
 
-SombrApp compara rutas a pie o en bicicleta por distancia y exposición al sol en el campus de la UCM. Permite buscar lugares, explorar el mapa 2D y las capas 3D, simular sombras por fecha y hora y consultar aparcamientos cercanos. La ficha de cada aparcamiento indica si hay datos de ocupación disponibles.
+SombrApp calcula rutas a pie en Madrid y parte de su entorno. Compara la distancia y la exposición al sol cuando hay datos de sombras para el recorrido. Permite buscar lugares, explorar el mapa 2D y las capas 3D, simular sombras por fecha y hora y consultar aparcamientos cercanos.
 
 ## Arranque local
 
@@ -35,6 +35,8 @@ Si falla la conexión en el móvil, abre `/manifest` desde su navegador con esa 
 
 ### Rutas con sombra
 
+La app consulta el grafo peatonal `madrid`, construido con datos de OpenStreetMap. Los puntos se conectan a un camino peatonal hasta 100 m. Si los caminos más próximos están aislados entre sí, el buscador prueba la pareja conectada más cercana dentro de ese límite. La ruta rápida usa toda la red conectada, sin depender del addon. Con luz diurna, la alternativa de sombra se busca en un corredor alrededor del trayecto y solo usa caminos con datos suficientes para estimar la exposición. Si no hay una alternativa cubierta o el cálculo excede su presupuesto, la app conserva la ruta rápida y muestra el motivo.
+
 La comparación real requiere compilar el addon y ejecutar Python/OpenGL en un entorno compatible. La configuración documentada usa Windows, herramientas de compilación de C++, una instalación coherente de Python y NumPy, pygame, PyOpenGL y trimesh. Usa la misma versión de Python para cabeceras, bibliotecas y ejecución. Consulta la [preparación del módulo nativo](README%20CAMBIOS%20VICTOR.md) para los comandos y la configuración de Windows. Si el addon falla, el backend sigue sirviendo el resto de funciones y puede devolver 503 al solicitar una ruta con sombra.
 
 Desde `backend`, este diagnóstico usa el shader real y el grafo del campus:
@@ -43,7 +45,22 @@ Desde `backend`, este diagnóstico usa el shader real y el grafo del campus:
 node routing/check-alternatives.cjs 35 180 0.5 --campus
 ```
 
-El 50 % minimiza `0,5 × distancia + 0,5 × metros al sol`. La vegetación del visor afecta a la simulación visual. Las rutas nativas usan la geometría de edificios. La cobertura depende de los datos disponibles en cada tramo. Consulta el [caso de aceptación HU-15](REVISIONES_TECNICAS.md#hu-15--ruta-equilibrada) para las coordenadas y el resultado esperado.
+El 50 % pondera `0,5 × distancia + 0,5 × metros al sol`. El 100 % busca menos metros al sol dentro del corredor analizado. Las sombras se estiman con edificios y la posición solar de la franja de salida. La vegetación del visor afecta a la simulación visual. Puentes y túneles pueden formar parte de la ruta rápida y quedan fuera de la estimación de sombras. Si la ruta rápida atraviesa un tramo sin datos, una alternativa cubierta puede mostrarse sin una cifra de ahorro comparativa.
+
+### Actualizar el grafo de Madrid
+
+El backend carga `backend/experiments/shadow-routing/data/madrid-graph.json.gz`. El rectángulo de trabajo abarca Madrid y parte de los municipios limítrofes. La cobertura efectiva depende de los caminos del extracto y su conectividad. El grafo incluye la atribución de [OpenStreetMap y su licencia ODbL](https://www.openstreetmap.org/copyright).
+
+Para regenerarlo, descarga el [extracto de Madrid de Geofabrik](https://download.geofabrik.de/europe/spain/madrid.html). Desde la carpeta `backend`, con Python y Node.js disponibles:
+
+```powershell
+python -m pip install osmium
+node experiments/shadow-routing/generate-madrid.mjs C:\ruta\madrid-latest.osm.pbf
+```
+
+Reinicia el backend tras regenerar el archivo. La batería del backend comprueba las rutas reales de Sol a Plaza Mayor y de Villaverde Alto a Barajas con ese grafo. Los grafos `local` y `campus` siguen disponibles para las pruebas existentes.
+
+Como comprobación con el addon, usa el origen `40.4164905, -3.7050873` y el destino `40.4156435, -3.7016665`, el **14 de julio de 2026 a las 16:30 (Madrid)**, con preferencia de sombra del **50 %**. En la comprobación por API, la rápida midió 417,26 m, de los que 225,85 m eran al sol. La alternativa midió 483,56 m, con 53,72 m al sol. Las cifras pueden variar si se eligen puntos cercanos en el mapa o se actualizan los datos.
 
 ## Pruebas
 

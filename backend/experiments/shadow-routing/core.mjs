@@ -82,25 +82,32 @@ export function buildGraph(osm, config) {
   const nodes = new Map(), edges = [];
   const allowed = new Set(['footway', 'pedestrian', 'path', 'steps', 'living_street', 'residential', 'service', 'unclassified', 'tertiary', 'secondary', 'primary', 'track', 'cycleway']);
   const half = config.sizeM / 2;
+  const { bounds } = config;
+  const outsideBounds = (point, xy) => bounds
+    ? point.lat < bounds.south || point.lat > bounds.north || point.lon < bounds.west || point.lon > bounds.east
+    : xy.some(value => value <= -half || value >= half);
   for (const way of osm.elements.filter(e => e.type === 'way')) {
     const tags = way.tags || {};
     if (!allowed.has(tags.highway) || tags.area === 'yes' || tags.foot === 'no' || tags.foot === 'private' || tags.highway === 'cycleway' && !['yes', 'designated', 'permissive'].includes(tags.foot)) continue;
     if (['no', 'private'].includes(tags.access) && !['yes', 'designated', 'permissive'].includes(tags.foot)) continue;
-    // Puentes/tuneles requieren altura o un modelo especial: se excluyen del ensayo plano.
-    if (tags.bridge && tags.bridge !== 'no' || tags.tunnel && tags.tunnel !== 'no') continue;
+    // Los cruces a distinto nivel conservan conectividad peatonal en el grafo
+    // urbano. La simulación plana no puede medir su exposición.
+    const gradeSeparated = Boolean(tags.bridge && tags.bridge !== 'no' || tags.tunnel && tags.tunnel !== 'no');
+    if (gradeSeparated && !config.includeGradeSeparatedWays) continue;
     for (let i = 1; i < way.nodes.length; i++) {
       const a = sourceNodes.get(way.nodes[i - 1]), b = sourceNodes.get(way.nodes[i]);
       if (!a || !b) throw new Error('Respuesta OSM incompleta: faltan nodos');
       const pa = project(a.lat, a.lon, config.center), pb = project(b.lat, b.lon, config.center);
       // Conservar solo segmentos completos dentro de la mascara, sin cortar ni
       // conectar artificialmente caminos en el borde.
-      if ([...pa, ...pb].some(v => v <= -half || v >= half) || distance(pa, pb) === 0) continue;
+      if (outsideBounds(a, pa) || outsideBounds(b, pb) || distance(pa, pb) === 0) continue;
       for (const [n, xy] of [[a, pa], [b, pb]]) nodes.set(String(n.id), { id: String(n.id), lat: n.lat, lon: n.lon, xy, barrier: n.tags?.barrier || null });
       edges.push({ id: `${way.id}:${i - 1}`, source: String(a.id), target: String(b.id),
         wayId: String(way.id), geometry: [pa, pb], lengthM: distance(pa, pb),
         // La direccion de vehiculos no determina la peatonal.
         forward: tags['oneway:foot'] !== '-1', reverse: !['yes', '1', 'true'].includes(tags['oneway:foot']),
-        highway: tags.highway, name: tags.name || null });
+        highway: tags.highway, name: tags.name || null,
+        ...(gradeSeparated ? { shadowUnsupported: true } : {}) });
     }
   }
   return { schemaVersion: 1, attribution: '© OpenStreetMap contributors — ODbL',
