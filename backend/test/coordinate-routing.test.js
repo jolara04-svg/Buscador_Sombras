@@ -92,3 +92,75 @@ test('coordenadas: reutiliza cobertura y puntos; invalidar el grafo no reutiliza
   await assert.rejects(service.plan(input),/datos de sombra/);assert.ok(coverageCalls>checks);
   const fast=await service.plan({...input,mode:'fastest'});assert.ok(Math.abs(fast.lengthM-100)<1e-6);
 });
+
+test('grafo del campus: los viajes entre extremos de Madrid devuelven 422 sin consultar el shader', async () => {
+  const { createRouteService } = await api;
+  const campus = require('../experiments/shadow-routing/data/campus-graph.json');
+  const northwest = { lat: 40.496, lon: -3.87 };
+  const southeast = { lat: 40.335, lon: -3.54 };
+  const inCampus = { lat: 40.4498328, lon: -3.7332325 };
+  const service = createRouteService({
+    loadGraph: () => campus,
+    hasCoverage: () => true,
+    getAddon: () => assert.fail('Fuera del campus no se debe cargar el shader'),
+  });
+  const input = { ...await request(), graph: 'campus' };
+
+  for (const [origin, destination] of [[northwest, southeast], [southeast, northwest], [inCampus, southeast]]) {
+    for (const mode of ['fastest', 'shade']) {
+      await assert.rejects(service.plan({ ...input, origin, destination, mode, shadePreference: 1 }), {
+        status: 422,
+        message: /Ciudad Universitaria/,
+      });
+    }
+  }
+});
+
+test('trayecto conectado de 30 km conserva distancia, duración y primer tramo temporal', async () => {
+  const { createRouteService } = await api;
+  const { unproject } = await core;
+  const center = { lat: 40.45, lon: -3.73 };
+  const nodes = Array.from({ length: 31 }, (_, index) => ({ id: String(index), xy: [index * 1000, 0] }));
+  const edges = nodes.slice(1).map((target, index) => ({
+    source: nodes[index].id,
+    target: target.id,
+    geometry: [nodes[index].xy, target.xy],
+    lengthM: 1000,
+    forward: true,
+    reverse: true,
+  }));
+  const service = createRouteService({
+    loadGraph: () => ({ config: { center }, nodes, edges }),
+    hasCoverage: () => false,
+    getAddon: () => assert.fail('La ruta rápida no necesita el shader'),
+  });
+  const result = await service.plan({
+    ...await request(),
+    origin: unproject(0, 0, center),
+    destination: unproject(30000, 0, center),
+    at: '2026-11-23T12:20:00+01:00',
+    speedMps: 1.4,
+    mode: 'fastest',
+  });
+  assert.ok(Math.abs(result.lengthM - 30000) < 1e-6);
+  assert.ok(Math.abs(result.durationSeconds - 30000 / 1.4) < 1e-6);
+  assert.ok(Math.abs(result.stageLengthM - 840) < 1e-6);
+  assert.equal(result.nextRecalculateAt, '2026-11-23T11:30:00.000Z');
+  assert.equal(result.sunM, null);
+});
+
+test('coordenadas y parámetros fuera de rango se rechazan antes de cargar el grafo', async () => {
+  const { createRouteService } = await api;
+  const input = await request();
+  const service = createRouteService({ loadGraph: () => assert.fail('La petición debe validarse primero') });
+  for (const [invalid, message] of [
+    [{ origin: { lat: Infinity, lon: 0 } }, /coordenadas|latitud/],
+    [{ destination: { lat: 0, lon: 181 } }, /coordenadas|latitud/],
+    [{ at: '2026-11-23T12:20:00' }, /zona horaria/],
+    [{ shadePreference: -0.01 }, /preferencia/],
+    [{ speedMps: 0 }, /Velocidad/],
+    [{ sun: { elevationDeg: 35, azimuthDeg: 360 } }, /solar/],
+  ]) {
+    assert.throws(() => service.plan({ ...input, ...invalid }), message);
+  }
+});

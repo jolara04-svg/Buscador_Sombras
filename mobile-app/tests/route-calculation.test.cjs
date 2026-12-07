@@ -56,3 +56,48 @@ test('mapa: dibuja ambas alternativas, destaca la elegida y conecta los marcador
   assert.equal(lines[1].style.weight,6);assert.equal(bounds.length,1);assert.equal(lines[2].style.dashArray,'5 5');
   assert.equal(routeOverlayScript(null),'');
 });
+
+test('rutas: selecciona el backend para web, iOS y Android y respeta la IP de red local', async () => {
+  const filename = path.resolve(__dirname, '../src/constants/backend.ts');
+  const code = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const runConfig = new Function('exports', 'require', 'process', code);
+  const request = buildRouteRequest(origin, destination, '2026-06-21', '12:00', 'fastest');
+  for (const [platform, configuredUrl, expectedUrl] of [
+    ['web', undefined, 'http://localhost:3000'],
+    ['ios', undefined, 'http://localhost:3000'],
+    ['android', undefined, 'http://10.0.2.2:3000'],
+    ['ios', ' http://192.168.1.20:3000/ ', 'http://192.168.1.20:3000'],
+    ['android', 'http://192.168.1.20:3000', 'http://192.168.1.20:3000'],
+  ]) {
+    const config = {};
+    runConfig(config, name => {
+      assert.equal(name, 'react-native');
+      return { Platform: { OS: platform } };
+    }, { env: { EXPO_PUBLIC_BACKEND_URL: configuredUrl } });
+    assert.equal(config.BACKEND_URL, expectedUrl, platform);
+    await fetchRoute(config.BACKEND_URL, request, undefined, async (url, options) => {
+      assert.equal(url, expectedUrl + '/api/routes', platform);
+      assert.deepEqual(JSON.parse(options.body), request);
+      return { ok: true, json: async () => ({ geometry: [origin, destination], lengthM: 150, durationSeconds: 100 }) };
+    });
+  }
+});
+
+test('rutas: conserva el mensaje del servidor y transmite la señal de cancelación', async () => {
+  const request = buildRouteRequest(origin, destination, '2026-06-21', '12:00', 'shade');
+  const controller = new AbortController();
+  for (const [status, error] of [
+    [422, 'No hay un camino disponible a menos de 100 m. La zona disponible es Ciudad Universitaria.'],
+    [503, 'El motor de rutas está ocupado. Vuelve a intentarlo.'],
+  ]) {
+    await assert.rejects(
+      fetchRoute('http://local', request, controller.signal, async (_url, options) => {
+        assert.equal(options.signal, controller.signal);
+        return { ok: false, status, json: async () => ({ error }) };
+      }),
+      { message: error },
+    );
+  }
+});
