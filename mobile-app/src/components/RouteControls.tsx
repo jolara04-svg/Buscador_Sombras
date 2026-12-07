@@ -26,6 +26,7 @@ export function RouteControls({origin,destination,date,time,contextKey,onChange}
       const quick=await fetchRoute(BACKEND_URL,request,abort.signal);
       if (id!==requestId.current) return;
       setFastest(quick);setSelected('fastest');onChange({contextKey,fastest:quick,shaded:null,selected:'fastest'});
+      if (request.shadePreference===0) return;
       try {
         const shadow=await fetchRoute(BACKEND_URL,{...request,mode:'shade'},abort.signal);
         if (id!==requestId.current) return;
@@ -56,7 +57,7 @@ export function RouteControls({origin,destination,date,time,contextKey,onChange}
       minimumTrackTintColor="#0066cc"
       maximumTrackTintColor="#ddd"
       thumbTintColor="#0066cc" /> 
-    <Text style={styles.note}>0 %: menor distancia · 100 %: menos metros al sol. La preferencia no garantiza un porcentaje de sombra.</Text>
+    <Text style={styles.note}>0 %: menor distancia · 100 %: menos metros al sol. La alternativa con sombra depende de los datos disponibles a lo largo del trayecto.</Text>
     <Pressable accessibilityRole="button" accessibilityLabel="Calcular rutas a pie" disabled={!origin||!destination||busy} onPress={calculate} style={[styles.calculate,(!origin||!destination||busy)&&styles.disabled]}>
       <Text style={styles.calculateText}>{busy?'Calculando rutas…':'Calcular rutas'}</Text>
     </Pressable>
@@ -64,8 +65,9 @@ export function RouteControls({origin,destination,date,time,contextKey,onChange}
     <View style={styles.cards}>{card(fastest,'fastest','Más rápida')}{card(shaded,'shade','Prioridad a la sombra')}</View>
     {shaded&&!!routeComparisonText(shaded)&&<Text style={styles.note} accessibilityLiveRegion="polite">{routeComparisonText(shaded)}</Text>}
     {!!error&&<Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>}
+    {shaded?.shadow.scope==='corridor'&&<Text style={styles.note}>La alternativa con sombra se busca en los caminos cercanos a la ruta rápida.</Text>}
     {shaded&&shaded.shadow.provider!=='not-evaluated'&&<Text style={styles.note}>Sombra estimada para esta franja, hasta las {new Date(shaded.nextRecalculateAt).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}. Actualiza el cálculo después.</Text>}
-    {fastest&&<Text style={styles.note}>Caminos disponibles en Ciudad Universitaria. Los accesos de los marcadores al camino se muestran discontinuos y no están validados.</Text>}
+    {fastest&&<Text style={styles.note}>Los trazos discontinuos unen los marcadores con el camino más cercano. Comprueba esos accesos antes de salir.</Text>}
   </View>;
 }
 const styles=StyleSheet.create({

@@ -20,15 +20,19 @@ const origin={lat:40.45,lon:-3.73},destination={lat:40.451,lon:-3.731};
 test('comparacion: explica coincidencias, noche, cobertura y ahorro sin inventar sombra',()=>{
   const text=comparison=>routeComparisonText({comparison});
   assert.match(text({samePath:true,reason:'same-optimum'}),/coinciden/);
+  assert.match(routeComparisonText({
+    comparison: {samePath:true,reason:'same-optimum'},
+    shadow: {scope:'corridor'},
+  }),/entre los caminos analizados/i);
   assert.match(text({reason:'night'}),/No hay sol/);
   assert.match(text({reason:'preference-zero'}),/sin consultar sombras/);
   assert.match(text({reason:'coverage-limited'}),/no se puede comparar/);
   assert.match(text({samePath:false,reason:'different',savedSunM:65.08,extraDistanceM:1.98}),/evita 65 m al sol y añade 2 m/);
   assert.equal(routeComparisonText({}),'');
 });
-test('rutas: peso inicial 50%, salida local y sol fijo en la franja de media hora',()=>{
+test('rutas: grafo de Madrid, peso inicial 50%, salida local y sol fijo en la franja de media hora',()=>{
   const r=buildRouteRequest(origin,destination,'2026-06-21','12:24','shade');
-  assert.equal(r.shadePreference,.5);assert.equal(r.graph,'campus');
+  assert.equal(r.shadePreference,.5);assert.equal(r.graph,'madrid');
   assert.equal(new Date(r.at).getHours(),12);
   const frame=new Date(Math.floor(Date.parse(r.at)/1800000)*1800000),sun=calculateSunPosition(frame,origin.lat,origin.lon);
   assert.deepEqual(r.sun,{elevationDeg:sun.elevation,azimuthDeg:sun.azimuth});
@@ -89,7 +93,7 @@ test('rutas: conserva el mensaje del servidor y transmite la señal de cancelaci
   const request = buildRouteRequest(origin, destination, '2026-06-21', '12:00', 'shade');
   const controller = new AbortController();
   for (const [status, error] of [
-    [422, 'No hay un camino disponible a menos de 100 m. La zona disponible es Ciudad Universitaria.'],
+    [422, 'No hay un recorrido con datos de sombra suficientes.'],
     [503, 'El motor de rutas está ocupado. Vuelve a intentarlo.'],
   ]) {
     await assert.rejects(

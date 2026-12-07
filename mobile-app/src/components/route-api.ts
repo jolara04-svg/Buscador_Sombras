@@ -13,7 +13,7 @@ export type CalculatedRoute = {
   stageGeometry: RoutePoint[];
   nextRecalculateAt: string;
   snapped: {origin: {coordinate: RoutePoint; distanceM: number}; destination: {coordinate: RoutePoint; distanceM: number}};
-  shadow: {provider: string; frameStartsAt: string};
+  shadow: {provider: string; frameStartsAt: string; scope?: 'corridor'};
   comparison?: {samePath: boolean; reason: 'night'|'preference-zero'|'coverage-limited'|'same-optimum'|'different';
     fastest: {lengthM: number;sunM: number;shadeM: number;shadeFraction: number}|null; savedSunM: number|null;extraDistanceM: number}|null;
 };
@@ -30,7 +30,7 @@ export function buildRouteRequest(origin: RoutePoint, destination: RoutePoint, d
   if (!Number.isFinite(shadePreference)||shadePreference<0||shadePreference>1) throw new Error('La preferencia de sombra debe estar entre 0 y 100 %.');
   const frame=new Date(Math.floor(at.getTime()/1800000)*1800000);
   const sun=calculateSunPosition(frame,origin.lat,origin.lon);
-  return {origin,destination,graph:'campus' as const,at:at.toISOString(),mode,shadePreference,speedMps:1.4,sun:{elevationDeg:sun.elevation,azimuthDeg:sun.azimuth}};
+  return {origin,destination,graph:'madrid' as const,at:at.toISOString(),mode,shadePreference,speedMps:1.4,sun:{elevationDeg:sun.elevation,azimuthDeg:sun.azimuth}};
 }
 
 export async function fetchRoute(baseUrl: string, request: ReturnType<typeof buildRouteRequest>, signal?: AbortSignal, send: typeof fetch=fetch): Promise<CalculatedRoute> {
