@@ -1,0 +1,8 @@
+{
+  "name": "Madrid y entorno inmediato",
+  "center": { "lat": 40.45, "lon": -3.70 },
+  "bounds": { "south": 40.30, "west": -3.91, "north": 40.65, "east": -3.49 },
+  "scope": "Rectángulo de trabajo que incluye Madrid y parte de los municipios limítrofes",
+  "coverageLabel": "la red peatonal de Madrid cargada",
+  "includeGradeSeparatedWays": true
+}

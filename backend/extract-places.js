@@ -33,7 +33,19 @@ area["name"="Madrid"]["admin_level"="8"]->.searchArea;
   node["leisure"="park"](area.searchArea);
   way["leisure"="park"](area.searchArea);
 
-  // 6. Estaciones de tren y metro
+  // 6. Parkings (Aparcamientos)
+  node["amenity"="parking"](area.searchArea);
+  way["amenity"="parking"](area.searchArea);
+
+  // Aparcamientos en la calle (vías con estacionamiento en vía pública)
+  way["highway"]["parking:lane:both"](area.searchArea);
+  way["highway"]["parking:lane:right"](area.searchArea);
+  way["highway"]["parking:lane:left"](area.searchArea);
+  way["highway"]["parking:both"](area.searchArea);
+  way["highway"]["parking:right"](area.searchArea);
+  way["highway"]["parking:left"](area.searchArea);
+
+  // 7. Estaciones de tren y metro
   node["railway"="station"](area.searchArea);
   way["railway"="station"](area.searchArea);
   node["station"="subway"](area.searchArea);
@@ -49,11 +61,14 @@ out center;
  */
 function determinarTipo(tags) {
   if (!tags) return 'Lugar';
+  // Si la vía tiene alguna etiqueta de aparcamiento en calle, clasificar como 'Parking en Calle' antes de highway
+  if (Object.keys(tags).some(k => k.startsWith('parking:'))) return 'Parking en Calle';
   if (tags.highway) return 'Calle';
   if (tags.place === 'square') return 'Plaza';
   if (tags.amenity === 'university' || tags.building === 'university') return 'Universidad';
   if (tags.tourism) return 'Museo / Atracción';
   if (tags.leisure === 'park') return 'Parque';
+  if (tags.amenity === 'parking') return 'Parking';
   if (tags.railway || tags.station === 'subway') return 'Estación de Transporte';
   return 'Lugar';
 }

@@ -1,0 +1,22 @@
+Respuesta a la revisión técnica de Pedro y Rodrigo
+SombrApp · 30 de noviembre de 2026
+
+Gracias por probar la app y el backend. Vuestras observaciones sobre el arranque en otro equipo y la fiabilidad de los aparcamientos dieron lugar a cambios concretos. Los cambios implementados figuran en el commit local 0ac4d3d, pendiente de publicación.
+
+1. Arranque, README y fallos de conexión — Implementado en parte
+El README explica cómo iniciar backend y Expo en dos terminales, comprobar el manifiesto y la búsqueda, y configurar EXPO_PUBLIC_BACKEND_URL en un móvil físico. Descubrimos que aparcamientos usaba localhost directamente y ahora comparte la URL del resto de la app. El buscador y el visor 3D web muestran la URL del servidor cuando falla una operación. El puerto del backend se puede configurar. Queda por probar la guía desde cero en otro equipo. La causa exacta de vuestro fallo de red sigue sin confirmar.
+
+2. Addon nativo y rutas con sombra — Demostrado en el campus, portabilidad pendiente
+El README enlaza los requisitos del entorno Windows y Python/OpenGL. Repetimos una prueba con el shader nativo en una zona cubierta del campus. Con un peso del 50 %, la opción equilibrada recorre 249,69 m frente a 247,71 m y evita 65,08 m al sol. Los ángulos de la prueba fueron 35° de elevación y 180° de acimut. El README aclara la cobertura y que la vegetación del visor afecta a la simulación visual, mientras que las rutas nativas usan edificios. Quedan pendientes la portabilidad a otros entornos, ampliar la cobertura y mostrar su extensión en la app.
+
+3. Aparcamientos — Implementado en parte
+El contador de solicitudes podía dejar un aparcamiento en 0 % y también mostraba 100 % al empezar sin datos. Ahora la API devuelve una probabilidad desconocida y el mapa muestra «Sin datos de ocupación». La API mantiene la franja consultada y devuelve 404 para IDs que no corresponden a un aparcamiento conocido, sin escribir estadísticas. Los IDs válidos siguen registrando solicitudes por hora. Queda pendiente integrar una fuente fiable de ocupación. Caducidad del contador, límites de peticiones, autenticación y cambios de persistencia quedan aplazados.
+
+4. Plantilla, shader y lint — Implementado en parte
+Se retiraron Explore, Docs y el mapa de pruebas de la navegación principal. Se quitó el volcado de la matriz de sombras del shader. El lint quedó con cero errores y 17 advertencias. Aplazamos dividir por completo la pantalla principal, migrar a Git LFS, aumentar el número de muestras y restringir CORS.
+
+5. Wiki, backlog e issues — Pendiente
+Hay que corregir los enlaces antiguos y de plantilla, sincronizar estados, renombrar las issues activas y añadir y priorizar el trabajo técnico pendiente. También queda actualizar las Reviews, retrospectivas, reflexión final y registro de riesgos, enlazar el plan de pruebas y acordar una Definition of Done breve. La reconstrucción de dailies, burndowns y estimaciones históricas queda aplazada.
+
+Comprobación de la entrega local
+Pasaron 52 pruebas del backend y 58 de la app. TypeScript pasó sin errores. El diagnóstico nativo reprodujo la diferencia de exposición indicada arriba.

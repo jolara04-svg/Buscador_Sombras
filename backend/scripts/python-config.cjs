@@ -158,5 +158,5 @@ switch (command) {
     process.stdout.write(getPythonLibrary())
     break
   default:
-    fail('Uso: node scripts/python-config.cjs include|numpy|library')
+    fail('Uso desde shaders: node ../scripts/python-config.cjs include|numpy|library')
 }

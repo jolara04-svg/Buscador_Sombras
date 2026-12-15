@@ -6,17 +6,32 @@ import Slider from '@react-native-community/slider';
 import { getChunkUrl, BACKEND_URL } from '@/constants/backend';
 import { LocationChunkViewer } from '@/components/location-chunk-viewer';
 import { Mapa2D } from '@/components/Mapa2D';
+import {RouteControls} from '@/components/RouteControls';
+import type {MapRoutes} from '@/components/route-api';
 import { ShadowMap } from "@/components/ShadowMap";
 import { PointShadowPanel } from '@/components/PointShadowPanel';
 import { buildShadowTimeline, calculateSunPosition } from '@/components/point-shadow-query';
 import type { SolarPosition } from '@/components/point-shadow-query';
 import type { PointShadowSelection } from '@/components/point-shadow-view-model';
 import { DEFAULT_SHADOW_LAYER_SELECTION, useShadowLayerWeights, type ShadowLayerSelection } from '@/components/shadow-settings';
+import {
+  alternarMenuEstacion,
+  crearEstadoSelectorEstacion,
+  ESTACIONES,
+  etiquetaEstacion,
+  estacionDeFecha,
+  fechaRepresentativaDeEstacion,
+  formatearFechaLocal,
+  seleccionarEstacionEnMenu,
+  type Estacion,
+  type SelectorEstacionState,
+} from '@/components/seasonal-solar';
 
 export { calculateSunPosition };
 
 const MADRID_LAT = 40.4168;
 const MADRID_LON = -3.7038;
+const TOTAL_FRAMES = 50;
 
 /**
  * Trunca un número o string numérico a un máximo de 6 decimales para la visualización en los inputs.
@@ -41,6 +56,14 @@ function minutosAHora(minutos: number) {
   return `${String(horas).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
 }
 
+function parseMinutos(horaStr: string) {
+  const parts = horaStr.split(':');
+  if (parts.length !== 2) return 0;
+  const h = parseInt(parts[0], 10) || 0;
+  const m = parseInt(parts[1], 10) || 0;
+  return h * 60 + m;
+}
+
 export default function SolarCalculatorScreen() {
   // const [date, setDate] = useState(new Date());
   // const [time, setTime] = useState(new Date());
@@ -58,21 +81,22 @@ export default function SolarCalculatorScreen() {
   const [horaFin, setHoraFin] = useState('23:59');
   const [resultadoSolarSimulacion, setResultadoSolarSimulacion] = useState<SolarPosition | null>(null);
   
-  // Paso de minutos por tick para que la simulación dure 10 segundos a 10 actualizaciones por segundo.
-  const pasoPorTick = useMemo(() => {
-    const parseMinutos = (horaStr: string) => {
-      const parts = horaStr.split(':');
-      if (parts.length !== 2) return 0;
-      const h = parseInt(parts[0], 10) || 0;
-      const m = parseInt(parts[1], 10) || 0;
-      return h * 60 + m;
-    };
-
+  // Paso de minutos por tick para que la simulación dure exactamente 10 segundos en TOTAL_FRAMES frames.  const pasoPorTick = useMemo(() => {
+    // const parseMinutos = (horaStr: string) => {
+    //  const parts = horaStr.split(':');
+    //  if (parts.length !== 2) return 0;
+    //  const h = parseInt(parts[0], 10) || 0;
+    //  const m = parseInt(parts[1], 10) || 0;
+    //  return h * 60 + m;
+    //};
+    const pasoPorTick = useMemo(() => {
     const minInicio = parseMinutos(horaInicio);
     let minFin = parseMinutos(horaFin);
     if (minFin <= minInicio) minFin += 1440;
-    const paso = (minFin - minInicio) / 100;
-    return paso > 0 ? paso : 14.4;
+    // const paso = (minFin - minInicio) / 100;
+    // return paso > 0 ? paso : 14.4;
+    const paso = (minFin - minInicio) / TOTAL_FRAMES;
+    return paso > 0 ? paso : 1440 / TOTAL_FRAMES;
   }, [horaInicio, horaFin]);
 
   // Estado para controlar la vista activa del mapa: '2d', '3d' o '2d-sombras'
@@ -83,16 +107,44 @@ export default function SolarCalculatorScreen() {
   // Estados para la barra superior y modos de búsqueda
   const [busqueda, setBusqueda] = useState('');
   const [modoBusqueda, setModoBusqueda] = useState<'lugar' | 'ruta'>('lugar');
-  
+  const [mostrarAjustesRuta, setMostrarAjustesRuta] = useState(false);
+
   // Estados adicionales para el buscador de rutas (Destino y Origen)
   const [busquedaDestino, setBusquedaDestino] = useState('');
   const [busquedaOrigen, setBusquedaOrigen] = useState('');
   const [tipoBusquedaRuta, setTipoBusquedaRuta] = useState<'origen' | 'destino' | null>(null);
+  
+  // Estado para el toggle de visualización de parkings
+  const [mostrarParkings, setMostrarParkings] = useState(false);
+  // Estado para almacenar los parkings cercanos
+  const [parkingResult, setParkingResult] = useState<{ url: string; items: any[] } | null>(null);
+  const [ubicacionActual, setUbicacionActual] = useState<{ lat: number; lon: number } | null>(null);
+  const [usarUbicacionActual, setUsarUbicacionActual] = useState(true);
+
+  const registrarSolicitudParking = async (item: any, hora?: string) => {
+    if ((item.tipo === 'Parking' || item.tipo === 'Parking en Calle') && item.id != null) {
+      try {
+        const horaQuery = hora ? `?hora=${encodeURIComponent(hora)}` : '';
+        const response = await fetch(`${BACKEND_URL}/api/parkings/${encodeURIComponent(item.id)}/request${horaQuery}`, {
+          method: 'POST',
+        });
+        if (!response.ok) throw new Error(`Solicitud de aparcamiento rechazada (HTTP ${response.status})`);
+      } catch (error) {
+        console.warn('No se pudo registrar la solicitud de parking:', error);
+      }
+    }
+  };
 
   // Estados para el buscador de lugares y debounce
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchRequestRef = useRef(0);
+  useEffect(() => () => {
+    searchRequestRef.current++;
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+  }, []);
 
   // Estado para la navegación con teclado en los resultados de búsqueda (versión web)
   const [selectedIndex, setSelectedIndex] = useState(-1);
@@ -110,6 +162,7 @@ export default function SolarCalculatorScreen() {
 
     const applyLocation = (lat: number, lon: number) => {
       if (cancelled || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      setUbicacionActual({ lat, lon });
       setLatitude(String(lat));
       setLongitude(String(lon));
       setLatitudeDisplay(truncarA6Decimales(lat));
@@ -159,16 +212,87 @@ export default function SolarCalculatorScreen() {
   const [origen, setOrigen] = useState<{ lat: number, lon: number } | null>(null);
   const [destino, setDestino] = useState<{ lat: number, lon: number } | null>(null);
   const [modoSeleccion, setModoSeleccion] = useState<'solar' | 'origen' | 'destino'>('solar');
-
+  const origenSeleccionado = usarUbicacionActual ? ubicacionActual : origen;
 
   // Formateo de la fecha (YYYY-MM-DD)
   const [fechaOperacion, setFechaOperacion] = useState(
     new Date().toISOString().split('T')[0]
   );
+  const [selectorEstacion, setSelectorEstacion] = useState<SelectorEstacionState>(() =>
+    crearEstadoSelectorEstacion(estacionDeFecha(new Date()))
+  );
+  const estacionSeleccionada = selectorEstacion.estacion;
   // Formateo de la hora a 24h (HH:MM)
   const [horaOperacion, setHoraOperacion] = useState(
     new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', hour12: false })
   );
+
+  const horaParking = /^([01]?\d|2[0-3]):[0-5]\d$/.test(horaOperacion.trim())
+    ? horaOperacion.trim()
+    : undefined;
+
+  const parkingLat = modoBusqueda === 'ruta' ? destino?.lat : parseFloat(latitude);
+  const parkingLon = modoBusqueda === 'ruta' ? destino?.lon : parseFloat(longitude);
+  const parkingHourQuery = horaParking ? `&hora=${encodeURIComponent(horaParking)}` : '';
+  const parkingUrl = mostrarParkings && Number.isFinite(parkingLat) && Number.isFinite(parkingLon)
+    ? `${BACKEND_URL}/api/parkings?lat=${parkingLat}&lon=${parkingLon}&radius=500${parkingHourQuery}`
+    : null;
+  const parkings = parkingResult?.url === parkingUrl ? parkingResult.items : undefined;
+
+  useEffect(() => {
+    if (!parkingUrl) return;
+    const controller = new AbortController();
+
+    const loadParkings = async () => {
+      try {
+        const response = await fetch(parkingUrl, { signal: controller.signal });
+        if (!response.ok) throw new Error(`Error al cargar aparcamientos (HTTP ${response.status})`);
+        const data = await response.json();
+        const items = Array.isArray(data) ? data : data.parkings || [];
+        const hour = horaParking ? Number(horaParking.split(':')[0]) : new Date().getHours();
+        const formatHour = (value: number) => `${String(value).padStart(2, '0')}:00`;
+        const franjaHoraria = `${formatHour(hour)} - ${formatHour((hour + 1) % 24)}`;
+        if (!controller.signal.aborted) {
+          setParkingResult({
+            url: parkingUrl,
+            items: items.map((item: any) => ({ ...item, franjaHoraria: item.franjaHoraria || franjaHoraria })),
+          });
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.warn('No se pudieron cargar los parkings:', error);
+          setParkingResult({ url: parkingUrl, items: [] });
+        }
+      }
+    };
+
+    void loadParkings();
+    return () => controller.abort();
+  }, [parkingUrl, horaParking]);
+
+  const [rutas,setRutas]=useState<MapRoutes|null>(null);
+  const contextoRuta=JSON.stringify([origenSeleccionado?.lat,origenSeleccionado?.lon,destino?.lat,destino?.lon,fechaOperacion,horaOperacion]);
+
+  const cambiarEstacion = (estacion: Estacion) => {
+    const fechaHoraActual = new Date(`${fechaOperacion}T${horaOperacion}:00`);
+    const referencia = Number.isNaN(fechaHoraActual.getTime()) ? new Date() : fechaHoraActual;
+    const nuevaFecha = fechaRepresentativaDeEstacion(estacion, referencia);
+    const nuevaFechaTexto = formatearFechaLocal(nuevaFecha);
+
+    setSelectorEstacion((estado) => seleccionarEstacionEnMenu(estado, estacion));
+    setFechaOperacion(nuevaFechaTexto);
+
+    const lat = parseFloat(latitude) || MADRID_LAT;
+    const lon = parseFloat(longitude) || MADRID_LON;
+    const nuevaPosicionSolar = calculateSunPosition(nuevaFecha, lat, lon);
+    setResult(nuevaPosicionSolar);
+    setResultadoSolarSimulacion(nuevaPosicionSolar);
+  };
+
+  const alternarSelectorEstacion = () => {
+    setSelectorEstacion((estado) => alternarMenuEstacion(estado));
+  };
+
 
   // Estado y resultado de la consulta de sombra por el punto exacto seleccionado (HU-09)
   const [puntoSombraSeleccionado, setPuntoSombraSeleccionado] = useState<PointShadowSelection | null>(null);
@@ -214,19 +338,27 @@ export default function SolarCalculatorScreen() {
     }
   };
 
+
+  const reiniciarSimulacionEnPausa = (inicio: string) => {
+    if (isPlaying) return;
+    const minInicio = parseMinutos(inicio);
+    setTiempoActualMinutos(minInicio);
+    if (simulacionActiva) actualizarSolPorMinutos(minInicio);
+  };
+
   /**
-   * Bucle de tiempo para la animación de simulación horaria (10 segundos totales a 10 updates/s).
+   * Bucle de tiempo para la animación de simulación horaria (10 segundos totales en TOTAL_FRAMES frames).
    */
   useEffect(() => {
     if (!isPlaying) return;
 
-    const parseMinutos = (horaStr: string) => {
-      const parts = horaStr.split(':');
-      if (parts.length !== 2) return 0;
-      const h = parseInt(parts[0], 10) || 0;
-      const m = parseInt(parts[1], 10) || 0;
-      return h * 60 + m;
-    };
+    // const parseMinutos = (horaStr: string) => {
+    //  const parts = horaStr.split(':');
+    //  if (parts.length !== 2) return 0;
+    //  const h = parseInt(parts[0], 10) || 0;
+    //  const m = parseInt(parts[1], 10) || 0;
+    //  return h * 60 + m;
+    //};
 
     const minInicioMax = parseMinutos(horaInicio);
     let minFinMax = parseMinutos(horaFin);
@@ -238,13 +370,16 @@ export default function SolarCalculatorScreen() {
       setTiempoActualMinutos((prev) => {
         const siguiente = prev + pasoPorTick;
         if (siguiente >= minFinMax) {
+          actualizarSolPorMinutos(minFinMax);
           setIsPlaying(false);
-          return minInicioMax;
+          // return minInicioMax;
+          return minFinMax;
         }
         actualizarSolPorMinutos(siguiente);
         return siguiente;
       });
-    }, 100);
+    // }, 100);
+    }, 10000 / TOTAL_FRAMES);
 
     return () => clearInterval(intervalId);
   }, [isPlaying, pasoPorTick, horaInicio, horaFin, fechaOperacion, latitude, longitude]);
@@ -324,7 +459,7 @@ export default function SolarCalculatorScreen() {
   };
 
   // Función para realizar la petición de búsqueda al backend
-  const handleSearch = async (text: string) => {
+  const handleSearch = async (text: string, requestId: number) => {
     if (!text || text.trim().length < 2) {
       setSearchResults([]);
       setIsSearching(false);
@@ -335,20 +470,29 @@ export default function SolarCalculatorScreen() {
     try {
       const response = await fetch(`${BACKEND_URL}/api/search?q=${encodeURIComponent(text.trim())}`);
       if (!response.ok) {
-        throw new Error('Error en la búsqueda');
+        if (requestId === searchRequestRef.current) {
+          setSearchError(`El servidor ${BACKEND_URL} devolvió un error de búsqueda (HTTP ${response.status}).`);
+        }
+        return;
       }
       const data = await response.json();
-      setSearchResults(data);
+      if (requestId === searchRequestRef.current) setSearchResults(data);
     } catch (error) {
       console.error('Error buscando lugares:', error);
-      setSearchResults([]);
+      if (requestId === searchRequestRef.current) {
+        setSearchError(`No se pudo completar la búsqueda en ${BACKEND_URL}. Comprueba que el backend está en marcha.`);
+      }
     } finally {
-      setIsSearching(false);
+      if (requestId === searchRequestRef.current) setIsSearching(false);
     }
   };
 
   // Manejador de cambio de texto en el buscador con debounce de 300ms
   const handleTextChange = (text: string) => {
+    const requestId = ++searchRequestRef.current;
+    setSearchError(null);
+    setSearchResults([]);
+    setIsSearching(text.trim().length >= 2);
     if (searchTimeoutRef.current) {
       clearTimeout(searchTimeoutRef.current);
     }
@@ -360,34 +504,69 @@ export default function SolarCalculatorScreen() {
     }
 
     searchTimeoutRef.current = setTimeout(() => {
-      handleSearch(text);
+      handleSearch(text, requestId);
     }, 300);
+  };
+
+  const cerrarBusqueda = () => {
+    searchRequestRef.current++;
+    setSearchError(null);
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    setSearchResults([]);
+    setIsSearching(false);
+    setSelectedIndex(-1);
+    setTipoBusquedaRuta(null);
   };
 
   // Función auxiliar para manejar la selección de un resultado de búsqueda (clic o Enter)
   const handleSelectResult = (item: any) => {
+    const lat = Number(item.lat), lon = Number(item.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
     // Actualizar coordenadas principales para la calculadora solar y vista
-    setLatitude(String(item.lat));
-    setLongitude(String(item.lon));
-    setLatitudeDisplay(truncarA6Decimales(item.lat));
-    setLongitudeDisplay(truncarA6Decimales(item.lon));
+    // setLatitude(String(item.lat));
+    // setLongitude(String(item.lon));
+    // setLatitudeDisplay(truncarA6Decimales(item.lat));
+    // setLongitudeDisplay(truncarA6Decimales(item.lon));
 
     if (modoBusqueda === 'lugar') {
+      setLatitude(String(item.lat));
+      setLongitude(String(item.lon));
+      setLatitudeDisplay(truncarA6Decimales(item.lat));
+      setLongitudeDisplay(truncarA6Decimales(item.lon));
       setBusqueda(item.nombre);
+      setPuntoSombraSeleccionado({ lat, lon });
+      const selectedDate = new Date(`${fechaOperacion}T${horaOperacion}:00`);
+      if (!Number.isNaN(selectedDate.getTime())) {
+        setResult(calculateSunPosition(selectedDate, lat, lon));
+      }
+      // registrarSolicitudParking(item, lat, lon);
+      registrarSolicitudParking(item, horaParking);
+      // Si el botón de parkings está activo, cargar parkings cercanos
+      // if (mostrarParkings) {
+      //   cargarParkings(lat, lon);
+      // }
     } else if (modoBusqueda === 'ruta') {
-      if (tipoBusquedaRuta === 'destino') {
-        setDestino({ lat: item.lat, lon: item.lon });
+      if (tipoBusquedaRuta !== 'origen') {
+        setLatitude(String(item.lat));
+        setLongitude(String(item.lon));
+        setLatitudeDisplay(truncarA6Decimales(item.lat));
+        setLongitudeDisplay(truncarA6Decimales(item.lon));
+        setDestino({ lat, lon });
         setBusquedaDestino(item.nombre);
-        // Al fijar destino, pasamos a buscar origen automáticamente
-        setTipoBusquedaRuta('origen');
+        // Si el botón de parkings está activo, cargar parkings para el destino
+        // if (mostrarParkings) {
+        //   cargarParkings(lat, lon);
+        // }
+        // registrarSolicitudParking(item, lat, lon);
+        registrarSolicitudParking(item, horaParking);
       } else if (tipoBusquedaRuta === 'origen') {
-        setOrigen({ lat: item.lat, lon: item.lon });
+        setUsarUbicacionActual(false);
+        setOrigen({ lat, lon });
         setBusquedaOrigen(item.nombre);
       }
     }
     // Limpiar resultados y reiniciar índice seleccionado para cerrar el panel inmediatamente
-    setSearchResults([]);
-    setSelectedIndex(-1);
+    cerrarBusqueda();
   };
 
   // Manejador de eventos de teclado (Flechas Arriba/Abajo y Enter) para la lista de resultados
@@ -429,10 +608,10 @@ export default function SolarCalculatorScreen() {
 
   const handleMapCoordinateSelection = (lat: number, lon: number) => {
     console.log('Coordenada seleccionada:', { lat, lon, modoBusqueda, modoSeleccion });
-    setPuntoSombraSeleccionado({ lat, lon });
 
     // Mantener sincronizado el resultado solar con el punto consultado.
     if (modoBusqueda === 'lugar') {
+      setPuntoSombraSeleccionado({ lat, lon });
       const selectedDate = new Date(`${fechaOperacion}T${horaOperacion}:00`);
       if (!Number.isNaN(selectedDate.getTime())) {
         setResult(calculateSunPosition(selectedDate, lat, lon));
@@ -441,17 +620,28 @@ export default function SolarCalculatorScreen() {
       setLongitude(lon.toString());
       setLatitudeDisplay(truncarA6Decimales(lat.toString()));
       setLongitudeDisplay(truncarA6Decimales(lon.toString()));
+      // Si el botón de parkings está activo, cargar parkings al tocar el mapa en modo lugar
+      // if (mostrarParkings) {
+      //   cargarParkings(lat, lon);
+      // }
       return;
     }
 
     if (modoBusqueda === 'ruta') {
       if (modoSeleccion === 'origen') {
+        setUsarUbicacionActual(false);
         setOrigen({ lat, lon });
+        setBusquedaOrigen(`${lat.toFixed(6)}, ${lon.toFixed(6)}`);
         setModoSeleccion('destino');
       } else if (modoSeleccion === 'destino') {
         setDestino({ lat, lon });
-        setModoSeleccion('origen');
+        setBusquedaDestino(`${lat.toFixed(6)}, ${lon.toFixed(6)}`);
+        // Si el botón de parkings está activo, cargar parkings al seleccionar destino en el mapa
+        // if (mostrarParkings) {
+        //   cargarParkings(lat, lon);
+        // }
       }
+      cerrarBusqueda();
     }
   };
 
@@ -466,9 +656,9 @@ export default function SolarCalculatorScreen() {
     >
       <View style={styles.header}>
         <Text style={styles.title}>Calculadora de Posición Solar</Text>
-        <Text style={styles.subtitle}>Ingrese fecha, hora y ubicación</Text>
+        {/*<Text style={styles.subtitle}>Ingrese fecha, hora y ubicación</Text>
         {locationStatus === 'loading' && <Text style={styles.locationStatus}>Obteniendo ubicación...</Text>}
-        {locationStatus === 'fallback' && <Text style={styles.locationStatus}>No se pudo obtener tu ubicación. Se muestra Madrid.</Text>}
+        {locationStatus === 'fallback' && <Text style={styles.locationStatus}>No se pudo obtener tu ubicación. Se muestra Madrid.</Text>}*/}
       </View>
 
                 {/* BARRA SUPERIOR TIPO GOOGLE MAPS */}
@@ -496,8 +686,7 @@ export default function SolarCalculatorScreen() {
                                 onPress={() => {
                                   // Limpiar el estado de búsqueda
                                   setBusqueda('');
-                                  // Limpiar los resultados de búsqueda para cerrar el desplegable
-                                  setSearchResults([]);
+                                  cerrarBusqueda();
                                 }}
                               >
                                 <Text style={styles.clearLugarButtonText}>✕</Text>
@@ -506,13 +695,51 @@ export default function SolarCalculatorScreen() {
                           </View>
                         ) : (
                           <View style={styles.routeSearchWrapper}>
-                            {/* Input de Destino (siempre visible en modo ruta) y botón de limpiar ruta */}
-                            <View style={styles.routeDestinationRow}>
+                            <View style={styles.originInputRow}>
+                              <Text style={styles.routePointLabel}>Origen</Text>
                               <TextInput
                                 style={styles.searchInput}
+                                accessibilityLabel="Origen de la ruta"
+                                placeholder={locationStatus === 'loading' && usarUbicacionActual ? 'Obteniendo tu ubicación...' : 'Busca desde dónde sales'}
+                                value={usarUbicacionActual ? (ubicacionActual ? 'Mi ubicación actual' : '') : busquedaOrigen}
+                                selectTextOnFocus
+                                onFocus={() => { cerrarBusqueda(); setTipoBusquedaRuta('origen'); setModoSeleccion('origen'); }}
+                                onChangeText={(text) => {
+                                  setUsarUbicacionActual(false);
+                                  setOrigen(null);
+                                  setBusquedaOrigen(text);
+                                  setTipoBusquedaRuta('origen');
+                                  handleTextChange(text);
+                                }}
+                                onKeyPress={handleKeyPress}
+                              />
+                              <Pressable
+                                style={styles.myLocationButton}
+                                accessibilityRole="button"
+                                accessibilityLabel="Usar mi ubicación actual como origen"
+                                disabled={!ubicacionActual}
+                                onPress={() => {
+                                  setUsarUbicacionActual(true);
+                                  setOrigen(null);
+                                  setBusquedaOrigen('');
+                                  setModoSeleccion('destino');
+                                  cerrarBusqueda();
+                                }}
+                              >
+                                <Text style={styles.myLocationButtonText}>Mi ubicación</Text>
+                              </Pressable>
+                            </View>
+                            {/* Input de Destino (siempre visible en modo ruta) y botón de limpiar ruta */}
+                            <View style={styles.routeDestinationRow}>
+                              <Text style={[styles.routePointLabel, styles.destinationLabel]}>Destino</Text>
+                              <TextInput
+                                style={styles.searchInput}
+                                accessibilityLabel="Destino de la ruta"
                                 placeholder="¿A dónde quieres ir?"
                                 value={busquedaDestino}
+                                onFocus={() => { cerrarBusqueda(); setTipoBusquedaRuta('destino'); setModoSeleccion('destino'); }}
                                 onChangeText={(text) => {
+                                  setDestino(null);
                                   setBusquedaDestino(text);
                                   setTipoBusquedaRuta('destino');
                                   setSelectedIndex(-1); // Reiniciar selección al teclear
@@ -523,6 +750,8 @@ export default function SolarCalculatorScreen() {
                               {/* Botón para limpiar la ruta (visible exclusivamente en modo ruta, al lado del destino) */}
                               <Pressable
                                 style={styles.clearRouteButton}
+                                accessibilityRole="button"
+                                accessibilityLabel="Limpiar destino y usar mi ubicación como origen"
                                 onPress={() => {
                                   // Limpiar estados de origen y destino a null
                                   setOrigen(null);
@@ -530,38 +759,19 @@ export default function SolarCalculatorScreen() {
                                   // Limpiar textos de búsqueda de origen y destino
                                   setBusquedaDestino('');
                                   setBusquedaOrigen('');
-                                  // Volver a poner el modo de selección en 'origen'
-                                  setModoSeleccion('origen');
-                                  // Cerrar el desplegable de resultados de búsqueda
-                                  setSearchResults([]);
+                                  setUsarUbicacionActual(true);
+                                  setModoSeleccion('destino');
+                                  cerrarBusqueda();
                                 }}
                               >
                                 <Text style={styles.clearRouteButtonText}>✕</Text>
                               </Pressable>
                             </View>
-                            {/* Input de Origen (solo se muestra si ya se ha seleccionado un destino) */}
-                            {destino !== null && (
-                              <View style={styles.originInputRow}>
-                                <TextInput
-                                  style={styles.searchInput}
-                                  placeholder="¿Desde dónde sales?"
-                                  value={busquedaOrigen}
-                                  onChangeText={(text) => {
-                                    setBusquedaOrigen(text);
-                                    setTipoBusquedaRuta('origen');
-                                    setSelectedIndex(-1); // Reiniciar selección al teclear
-                                    handleTextChange(text);
-                                  }}
-                                  onKeyPress={handleKeyPress}
-                                />
-                                <Pressable
-                                  style={styles.myLocationButton}
-                                  onPress={() => console.log('Usar mi ubicación')}
-                                >
-                                  <Text style={styles.myLocationButtonText}>📍 Mi ubicación</Text>
-                                </Pressable>
-                              </View>
-                            )}
+                            <Text style={styles.routeStatus} accessibilityLiveRegion="polite">
+                              {origenSeleccionado && destino ? 'Origen y destino seleccionados en el mapa.' :
+                                !origenSeleccionado ? (locationStatus === 'loading' && usarUbicacionActual ? 'Esperando tu ubicación para fijar el origen.' : 'Busca un origen o permite el acceso a tu ubicación.') :
+                                'Elige un destino en el buscador o toca el mapa.'}
+                            </Text>
                           </View>
                         )}
                         
@@ -569,21 +779,31 @@ export default function SolarCalculatorScreen() {
                         <View style={styles.searchModeButtons}>
                           <Pressable 
                             style={[styles.modeButton, modoBusqueda === 'lugar' && styles.modeButtonActive]}
+                            accessibilityRole="button"
+                            accessibilityLabel="Buscar un lugar"
                             onPress={() => {
+                              cerrarBusqueda();
                               // Sincronizamos con el modo de búsqueda 'lugar' y el modo solar en el mapa
                               setModoBusqueda('lugar');
                               setModoSeleccion('solar');
+                              setMostrarAjustesRuta(false);
                             }}
                           >
                             <Text style={styles.modeButtonText}>🔍</Text>
                           </Pressable>
                           <Pressable 
                             style={[styles.modeButton, modoBusqueda === 'ruta' && styles.modeButtonActive]}
+                            accessibilityRole="button"
+                            accessibilityLabel="Elegir origen y destino"
                             onPress={() => {
-                              // Sincronizamos con el modo de búsqueda 'ruta' y aseguramos que el primer clic sea el origen
+                              cerrarBusqueda();
+                              setVistaActiva('2d');
+                              setPuntoSombraSeleccionado(null);
+                              // Sincronizamos con el modo de búsqueda 'ruta' y empezamos buscando el destino
                               setModoBusqueda('ruta');
                               setModoSeleccion('destino'); // Por defecto comenzamos buscando el destino
                               setTipoBusquedaRuta('destino');
+                              setMostrarAjustesRuta(true);
                             }}
                           >
                             <Text style={styles.modeButtonText}>🧭</Text>
@@ -612,15 +832,99 @@ export default function SolarCalculatorScreen() {
                           placeholder="HH:MM"
                         />
                       </View>
+                      {/* 3. Selector de estación */}
+                      <View style={styles.seasonSelector}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Abrir selector de estación"
+                          accessibilityState={{ expanded: selectorEstacion.menuAbierto }}
+                          style={styles.seasonToggle}
+                          onPress={alternarSelectorEstacion}
+                        >
+                          <Text style={styles.seasonToggleText}>☀ Estación: {etiquetaEstacion(estacionSeleccionada)}</Text>
+                          <Text style={styles.seasonToggleIcon}>{selectorEstacion.menuAbierto ? '▲' : '▼'}</Text>
+                        </Pressable>
+                        {selectorEstacion.menuAbierto && (
+                          <View style={styles.seasonOptions} accessibilityRole="menu">
+                            {ESTACIONES.map((estacion) => {
+                              const selected = estacion.value === estacionSeleccionada;
+                              return (
+                                <Pressable
+                                  key={estacion.value}
+                                  accessibilityRole="menuitem"
+                                  accessibilityLabel={`Seleccionar ${estacion.label}`}
+                                  accessibilityState={{ selected }}
+                                  style={[styles.seasonOption, selected && styles.seasonOptionActive]}
+                                  onPress={() => cambiarEstacion(estacion.value)}
+                                >
+                                  <Text style={[styles.seasonOptionText, selected && styles.seasonOptionTextActive]}>
+                                    {estacion.label}
+                                  </Text>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                        )}
+                      </View>
+
+
+                      {/* Botón toggle para mostrar/ocultar parkings */}
+                      <Pressable
+                        style={[
+                          styles.parkingBox,
+                          mostrarParkings && styles.parkingBoxActive,
+                        ]}
+                        onPress={() => setMostrarParkings(!mostrarParkings)}
+                        accessibilityRole="button"
+                        accessibilityLabel="Alternar visualización de parkings"
+                      >
+                        <Text style={styles.parkingBoxText}>🚗</Text>
+                      </Pressable>
 
       </View>   
 
+      {/*<View style={styles.seasonSelector}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Abrir selector de estación"
+          accessibilityState={{ expanded: selectorEstacion.menuAbierto }}
+          style={styles.seasonToggle}
+          onPress={alternarSelectorEstacion}
+        >
+          <Text style={styles.seasonToggleText}>☀ Estación: {etiquetaEstacion(estacionSeleccionada)}</Text>
+          <Text style={styles.seasonToggleIcon}>{selectorEstacion.menuAbierto ? '▲' : '▼'}</Text>
+        </Pressable>
+        {selectorEstacion.menuAbierto && (
+          <View style={styles.seasonOptions} accessibilityRole="menu">
+            {ESTACIONES.map((estacion) => {
+              const selected = estacion.value === estacionSeleccionada;
+              return (
+                <Pressable
+                  key={estacion.value}
+                  accessibilityRole="menuitem"
+                  accessibilityLabel={`Seleccionar ${estacion.label}`}
+                  accessibilityState={{ selected }}
+                  style={[styles.seasonOption, selected && styles.seasonOptionActive]}
+                  onPress={() => cambiarEstacion(estacion.value)}
+                >
+                  <Text style={[styles.seasonOptionText, selected && styles.seasonOptionTextActive]}>
+                    {estacion.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </View>*/}
+
       {/* Panel desplegable con resultados de búsqueda clicables (solo se muestra si hay búsqueda activa y resultados/carga) */}
-      {(((modoBusqueda === 'lugar' && busqueda.trim().length >= 2) || (modoBusqueda === 'ruta' && ((tipoBusquedaRuta === 'destino' && busquedaDestino.trim().length >= 2) || (tipoBusquedaRuta === 'origen' && busquedaOrigen.trim().length >= 2)))) && (isSearching || searchResults.length > 0)) && (
+      {(((modoBusqueda === 'lugar' && busqueda.trim().length >= 2) || (modoBusqueda === 'ruta' && ((tipoBusquedaRuta === 'destino' && busquedaDestino.trim().length >= 2) || (tipoBusquedaRuta === 'origen' && busquedaOrigen.trim().length >= 2)))) && (isSearching || searchError || searchResults.length > 0)) && (
         <View style={styles.searchResultsContainer}>
           <ScrollView ref={searchScrollRef} style={styles.searchResultsScroll} nestedScrollEnabled>
             {isSearching ? (
               <Text style={styles.searchStatusText}>Buscando...</Text>
+            ) : searchError ? (
+              <Text accessibilityRole="alert" style={styles.searchStatusText}>{searchError}</Text>
             ) : (
               searchResults.map((item, index) => (
                 <Pressable
@@ -640,6 +944,43 @@ export default function SolarCalculatorScreen() {
         </View>
       )}
 
+      {/*{modoBusqueda === 'ruta' && vistaActiva === '2d' && <RouteControls key={contextoRuta}
+        origin={origenSeleccionado} destination={destino} date={fechaOperacion} time={horaOperacion}
+        contextKey={contextoRuta} onChange={setRutas} />}
+      */}
+
+        {modoBusqueda === 'ruta' && vistaActiva === '2d' && mostrarAjustesRuta && (
+         <View style={styles.routeControlsWrapper}>
+           <Pressable
+             style={styles.routeControlsCloseButton}
+             accessibilityRole="button"
+             accessibilityLabel="Cerrar ajustes de ruta"
+             onPress={() => {
+               setMostrarAjustesRuta(false);
+               setOrigen(null);
+               setDestino(null);
+               setBusquedaOrigen('');
+               setBusquedaDestino('');
+               setRutas(null);
+               setModoBusqueda('lugar');
+               setModoSeleccion('solar');
+               cerrarBusqueda();
+             }}
+           >
+             <Text style={styles.routeControlsCloseText}>✕</Text>
+           </Pressable>
+           <RouteControls
+             key={contextoRuta}
+             origin={origenSeleccionado}
+             destination={destino}
+             date={fechaOperacion}
+             time={horaOperacion}
+             contextKey={contextoRuta}
+             onChange={setRutas}
+           />
+         </View>
+       )}
+
       {/* CONTENEDOR PRINCIPAL DEL VISOR DE MAPA (Altura fija y ancho completo) */}
       <View style={styles.mapContainer}>
         {/* Renderizado condicional: Vista 2D y 2D con sombras */}
@@ -647,11 +988,13 @@ export default function SolarCalculatorScreen() {
           <Mapa2D
             initialLat={parseFloat(latitude) || MADRID_LAT}
             initialLon={parseFloat(longitude) || MADRID_LON}
-            // Pasamos el origen, destino, modo de selección y el modo de búsqueda al mapa
-            origen={origen}
+            // Pasamos el origen, destino, modo de selección, modo de búsqueda y parkings al mapa
+            origen={origenSeleccionado}
             destino={destino}
+            rutas={rutas?.contextKey === contextoRuta ? rutas : null}
             modoSeleccion={modoSeleccion}
             modoBusqueda={modoBusqueda}
+            parkings={parkings}
             onSeleccionarCoordenada={handleMapCoordinateSelection}
           />
         )}
@@ -673,11 +1016,12 @@ export default function SolarCalculatorScreen() {
               //Background map properties. Copied them.
               initialLat={parseFloat(latitude) || MADRID_LAT}
               initialLon={parseFloat(longitude) || MADRID_LON}
-              // Pasamos el origen, destino, modo de selección y el modo de búsqueda al mapa
-              origen={origen}
+              // Pasamos el origen, destino, modo de selección, modo de búsqueda al mapa
+              origen={origenSeleccionado}
               destino={destino}
               modoSeleccion={modoSeleccion}
               modoBusqueda={modoBusqueda}
+              // parkings={parkings}
               onSeleccionarCoordenada={handleMapCoordinateSelection}
             />
           )}
@@ -786,6 +1130,7 @@ export default function SolarCalculatorScreen() {
                   const regex = /^([0-1]?[0-9]|2[0-3])?:?[0-5]?[0-9]?$/;
                   if (regex.test(text) || text === '') {
                     setHoraInicio(text);
+                    reiniciarSimulacionEnPausa(text);
                   }
                 }}
                 onBlur={() => {
@@ -793,6 +1138,7 @@ export default function SolarCalculatorScreen() {
                   const fullRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
                   if (!fullRegex.test(horaInicio)) {
                     setHoraInicio('00:00');
+                    reiniciarSimulacionEnPausa('00:00');
                   }
                 }}
                 placeholder="00:00"
@@ -800,7 +1146,23 @@ export default function SolarCalculatorScreen() {
               />
               <Pressable
                 style={styles.simulationPlayButton}
-                onPress={() => setIsPlaying(!isPlaying)}
+                // onPress={() => setIsPlaying(!isPlaying)}
+                onPress={() => {
+                  if (!isPlaying) {
+                    const minInicio = parseMinutos(horaInicio);
+                    let minFin = parseMinutos(horaFin);
+                    if (minFin <= minInicio) minFin += 1440;
+                    if (
+                      tiempoActualMinutos === 0 ||
+                      tiempoActualMinutos < minInicio ||
+                      tiempoActualMinutos >= minFin
+                    ) {
+                      setTiempoActualMinutos(minInicio);
+                      actualizarSolPorMinutos(minInicio);
+                    }
+                  }
+                  setIsPlaying(!isPlaying);
+                }}
               >
                 <Text style={styles.simulationPlayText}>
                   {isPlaying ? '⏸' : '▶'}
@@ -814,6 +1176,7 @@ export default function SolarCalculatorScreen() {
                   const regex = /^([0-1]?[0-9]|2[0-3])?:?[0-5]?[0-9]?$/;
                   if (regex.test(text) || text === '') {
                     setHoraFin(text);
+                    reiniciarSimulacionEnPausa(horaInicio);
                   }
                 }}
                 onBlur={() => {
@@ -821,6 +1184,7 @@ export default function SolarCalculatorScreen() {
                   const fullRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
                   if (!fullRegex.test(horaFin)) {
                     setHoraFin('23:59');
+                    reiniciarSimulacionEnPausa(horaInicio);
                   }
                 }}
                 placeholder="23:59"
@@ -950,6 +1314,9 @@ export default function SolarCalculatorScreen() {
             </Text>
           </Pressable>
         </View>
+
+        
+
       </View>
     </ScrollView>
   );
@@ -986,22 +1353,25 @@ const styles = StyleSheet.create({
   },
   topBarContainer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     paddingHorizontal: 15,
     paddingTop: 10,
     paddingBottom: 10,
     backgroundColor: 'transparent',
-    zIndex: 10,
+    zIndex: 30,
     gap: 10,
   },
   searchBar: {
     flex: 2,
+    flexBasis: 360,
+    minWidth: 240,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#fff',
     borderRadius: 10,
     paddingHorizontal: 15,
-    paddingVertical: 8,
-    minHeight: 50,
+    paddingVertical: 2,
+    minHeight: 30,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
@@ -1010,9 +1380,13 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
+    minWidth: 0,
     fontSize: 15,
     color: '#333',
-    height: 38,
+    height: 36,
+    ...Platform.select({
+      web: { outlineStyle: 'none' } as any,
+    }),
   },
   routeSearchWrapper: {
     flex: 1,
@@ -1061,6 +1435,20 @@ const styles = StyleSheet.create({
     paddingTop: 6,
     gap: 8,
   },
+  routePointLabel: {
+    width: 52,
+    color: '#218338',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  destinationLabel: {
+    color: '#c93646',
+  },
+  routeStatus: {
+    color: '#666',
+    fontSize: 12,
+    lineHeight: 17,
+  },
   myLocationButton: {
     backgroundColor: '#f0f0f0',
     paddingHorizontal: 8,
@@ -1078,8 +1466,11 @@ const styles = StyleSheet.create({
     marginLeft: 5,
   },
   modeButton: {
-    padding: 8,
-    borderRadius: 20,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: '#f0f0f0',
   },
   modeButtonActive: {
@@ -1130,11 +1521,12 @@ const styles = StyleSheet.create({
   },
   datetimeBox: {
     flex: 1,
+    flexBasis: 200,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#fff',
     borderRadius: 10,
-    height: 50,
+    height: 40,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
@@ -1146,11 +1538,105 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 14,
     color: '#333',
+    ...Platform.select({
+      web: { outlineStyle: 'none' } as any,
+    }),
   },
   verticalDivider: {
     width: 1,
     height: '60%',
     backgroundColor: '#ccc',
+  },
+  parkingBox: {
+    width: 40,
+    height: 40,
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  parkingBoxActive: {
+    backgroundColor: '#e0e0e0',
+    borderColor: '#0066cc',
+    borderWidth: 1,
+  },
+  parkingBoxText: {
+    fontSize: 20,
+  },
+  seasonSelector: {
+    // position: 'absolute',
+    // top: 10,
+    // right: 10,
+    position: 'relative',
+    alignSelf: 'flex-start',
+    zIndex: 40,
+    elevation: 6,
+  },
+  seasonToggle: {
+    minWidth: 174,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    // paddingVertical: 9,
+    // borderRadius: 8,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: '#0066cc',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  seasonToggleText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  seasonToggleIcon: {
+    marginLeft: 8,
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  seasonOptions: {
+    position: 'absolute',
+    top: 48,
+    right: 0,
+    minWidth: 174,
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: '#fff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.24,
+    shadowRadius: 5,
+    elevation: 8,
+    gap: 4,
+  },
+  seasonOption: {
+    width: '100%',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 6,
+    backgroundColor: '#f0f0f0',
+  },
+  seasonOptionActive: {
+    backgroundColor: '#0066cc',
+  },
+  seasonOptionText: {
+    fontSize: 12,
+    color: '#444',
+  },
+  seasonOptionTextActive: {
+    color: '#fff',
+    fontWeight: '700',
   },
   coordsBadge: {
     backgroundColor: 'rgba(255, 255, 255, 0.9)',
@@ -1378,5 +1864,27 @@ const styles = StyleSheet.create({
     width: 1,
     height: '60%',
     backgroundColor: '#ccc',
+  },
+  routeControlsWrapper: {
+    position: 'relative',
+    marginHorizontal: 15,
+    marginBottom: 12,
+  },
+  routeControlsCloseButton: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    zIndex: 10,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#f0f0f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  routeControlsCloseText: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#333',
   },
 });

@@ -5,3 +5,5 @@ __pycache__/
 build/
 GEMINI.md
 QWEN.md
+/backend/experiments/shadow-routing/.madrid-tools/
+/backend/experiments/shadow-routing/data/*.osm.pbf

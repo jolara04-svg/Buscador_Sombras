@@ -233,3 +233,181 @@ evita presentar como soleadas zonas que no tienen modelos disponibles.
 Si el addon falta o falla, el endpoint devuelve un error 503; nunca recurre a
 las sombras simuladas de las demos. Un recorrido sin conexión/cobertura
 devuelve 422, y una entrada mal formada, 400.
+
+## Limpieza de las demos HTML
+
+Se han retirado todos los HTML versionados del laboratorio: las páginas de
+una zona, escala y los ejemplos temporales 4/5, incluida su plantilla.
+También se eliminan sus scripts de interfaz, generadores, comprobadores de
+páginas, servidor auxiliar y capturas, porque la integración actual se prueba
+directamente contra el backend. Los antiguos comandos `shadow:demo`,
+`shadow:check` y `shadow:scale` ya no están en `package.json`.
+
+Se mantienen el código de rutas, los grafos y las pruebas automáticas.
+Desde `backend`, `npm test` comprueba el backend y `npm run routes:check`
+ejecuta la prueba HTTP con el shader real. No se modifica el código de Víctor
+ni la interfaz móvil en esta limpieza.
+
+## Selección de origen y destino en el mapa 2D
+
+Se completa el flujo existente de `mobile-app/src/app/index.tsx`, manteniendo
+los estados `origen` y `destino`. La ubicación obtenida al abrir la aplicación
+se guarda por separado: consultar un lugar no convierte ese lugar en tu GPS.
+En modo ruta, el origen utiliza esa ubicación por defecto. Si el permiso falla,
+Madrid solo sirve de centro inicial del mapa; no se presenta como tu origen.
+
+Elegir un resultado del buscador en la vista 2D lo fija como destino y abre
+los campos de ruta. Se puede buscar un origen alternativo o volver a
+«Mi ubicación». Al editar un campo se descarta su selección anterior; una
+respuesta de búsqueda antigua no puede reemplazar los resultados del otro
+campo. Limpiar la selección restaura el origen GPS y deja el destino vacío.
+
+Las versiones web y móvil de `Mapa2D` muestran los marcadores etiquetados
+«Origen» y «Destino» y encuadran ambos. No se añaden páginas HTML de prueba ni
+se modifica el shader de Víctor. La conexión de estas coordenadas con el
+cálculo de Dijkstra se añade en el apartado siguiente.
+
+Validación: 40 pruebas del frontend superadas, incluidas cuatro sobre la
+selección, el permiso denegado, las respuestas antiguas y la limpieza.
+TypeScript pasa. Se comprobó en navegador la elección de dos lugares y los
+dos marcadores; el GPS real no estuvo disponible en ese navegador y su caso
+se verificó con un servicio de ubicación controlado en las pruebas.
+El lint de los archivos modificados no tiene errores; el lint general conserva
+dos errores previos en `ShadowLayerControls.tsx`, ajenos a esta selección.
+
+## Rutas desde los puntos del mapa 2D
+
+Se añade «Calcular rutas» después de elegir origen y destino. Calcula primero
+la alternativa más rápida y después la que prioriza la sombra. Las tarjetas
+permiten seleccionar la línea destacada y muestran distancia, tiempo estimado
+y sombra cuando se ha consultado. La rápida minimiza distancia con velocidad
+constante de 1,4 m/s: no utiliza tráfico ni tiempos reales de acceso.
+
+La preferencia empieza en 50 % y se puede ajustar. Para un peso `w`, Dijkstra
+minimiza `(1-w) * metros_totales + w * metros_al_sol`: al 50 % un metro al
+sol cuesta el doble que uno en sombra. No significa prometer un recorrido
+con 50 % de sombra. Con 0 % se calcula por distancia sin invocar el shader;
+con 100 % se minimizan metros al sol, pudiendo aceptar desvíos largos.
+
+`POST /api/routes` acepta ahora `origin` y `destination` con `{lat, lon}`,
+`mode` (`fastest` o `shade`), `shadePreference` (0–1, predeterminado 0.5),
+`at` con zona horaria y `sun` para la alternativa con sombra. Se conserva
+el contrato anterior basado en identificadores de nodos. La aplicación usa
+el grafo del campus y la posición solar al comienzo de la franja de 30 minutos.
+
+`snap-points.mjs` conecta cada punto con el camino más cercano a menos de
+100 m, dividiendo la arista sin perder sentidos, curvas ni conexiones OSM.
+Las versiones web y WebView dibujan la geometría real de ambas rutas. Los
+accesos entre marcadores y caminos aparecen discontinuos: no se comprueba
+si atraviesan edificios, vallas o entradas cerradas.
+
+La ruta rápida no depende del módulo nativo. Para la sombra se descartan
+caminos sin cobertura, sin considerarlos soleados. Antes de consultar la
+GPU se busca un recorrido cubierto de longitud L. Para `w < 1`, una mejora
+no puede medir más de `L / (1-w)`; esta cota permite excluir consultas lejanas
+sin cambiar el óptimo del modelo actual. La caché conserva una sola foto,
+incluida su zona de consulta. Con 100 % no existe esa cota y consultar zonas
+grandes sigue pudiendo sobrecargar el módulo nativo. No se cambia su código.
+
+Si falta cobertura o falla el shader, se informa del fallo y permanece
+disponible la rápida. De noche se resuelve por distancia sin invocar la GPU.
+Cambiar puntos, fecha, hora o peso invalida los resultados y cancela la
+espera anterior, evitando pintar respuestas de una selección antigua.
+
+La alternativa usa la foto de sombra actual y avisa de su próxima caducidad.
+Se devuelve también el tramo hasta el siguiente cambio de media hora. Esta
+pantalla no implementa seguimiento GPS ni recálculo automático durante la
+marcha; hay que volver a pulsar «Calcular rutas» al cambiar la franja.
+
+Validación: 42 pruebas del backend y 53 del frontend superadas, además de
+TypeScript y lint de los archivos modificados (sin errores). Consulta HTTP
+real con el grafo del campus: 56,16 m, 31,38 m de sombra y 24,78 m de sol,
+con ángulos de prueba de 35°/180°; no valida todo el campus. En navegador se
+seleccionaron puntos del mapa, se calcularon ambas alternativas y se verificó
+el dibujo con preferencia inicial del 50 %. No se añaden demos HTML ni se
+crean commits.
+
+## Separación de la integración y comprobación de alternativas
+
+El auxiliar de compilación `python-config.cjs` también se traslada fuera de
+la carpeta de Víctor: de `backend/shaders/scripts` a `backend/scripts`.
+En `backend/shaders/binding.gyp` solo se ajustan sus tres rutas de invocación.
+El descubrimiento de Python y NumPy conserva su comportamiento y no se
+modifican fuentes C/C++/Python ni shaders GLSL para este traslado.
+
+La lógica nueva por coordenadas se mueve a `backend/routing/coordinate-routes.mjs`.
+`route-service.mjs` selecciona ese servicio o la API anterior por nodos.
+`victor-adapter.mjs` vuelve a su contenido anterior a la integración de
+coordenadas (referencia `525b31c`); se reutiliza su lector de exposición.
+Solo se cambia la importación en el endpoint y el proceso de rutas. No se
+modifican fuentes de `backend/shaders` ni nombres de variables de Víctor.
+
+Se ha comprobado por qué ambas rutas pueden coincidir. En el grafo pequeño,
+con elevación 35° y acimut 180°, se compararon 1.687 pares conectados: ninguno
+cambia al 50 % ni al 100 %. Sus 29 aristas que pertenecen a circuitos tienen
+0 m de sombra según el shader. Los otros tramos sombreados no ofrecen un
+desvío que evite sol. Esto describe esa zona y esos datos, no todo el campus.
+
+Para comprobar un caso real con alternativas, desde `backend`:
+
+```powershell
+node routing/check-alternatives.cjs 35 180 0.5 --campus
+```
+
+El diagnóstico usa el shader real en un radio de 200 m alrededor de
+40.45085, -3.7315; no escribe resultados ni modifica grafos. En esta máquina
+compara 22.824 pares conectados y encuentra 4.272 con ahorro de sol. Imprime
+un caso reproducible, sus coordenadas, costes y metros de sol/sombra.
+Sin `--campus` analiza el grafo pequeño; el tercer argumento es el peso 0–1.
+Los ángulos de este comando son datos de prueba, independientes de la fecha.
+
+También se ha verificado el mismo caso mediante `POST /api/routes`, con el
+grafo completo del campus y peso 0.5:
+
+| Opción | Distancia | Metros al sol | Metros en sombra | Coste |
+| --- | ---: | ---: | ---: | ---: |
+| Rápida | 247,71 m | 246,39 m | 1,31 m | 247,05 |
+| Con sombra | 249,69 m | 181,31 m | 68,38 m | 215,50 |
+
+Origen: 40.4498328, -3.7332325. Destino: 40.44972, -3.730998.
+La alternativa añade 1,98 m y evita 65,08 m al sol. La consulta usa
+elevación 35° y acimut 180°, sin atribuir esos ángulos a una hora real.
+
+La API devuelve ahora `comparison`: indica si las rutas coinciden, si
+falta cobertura para comparar y, cuando se conoce, la exposición de la
+rápida y el ahorro de sol de la alternativa. La interfaz muestra esos
+datos y explica las coincidencias, la noche y el peso 0 %. Antes la tarjeta
+rápida no mostraba sombra: esa ausencia no significaba que tuviera cero.
+No se fuerza un desvío si tiene peor coste.
+
+Validación adicional: 44 pruebas del backend y 57 del frontend superadas,
+incluidos cambios de peso, sol y franja, caché, coincidencias válidas y
+explicaciones de cobertura. TypeScript y lint pasan; el lint general conserva
+13 avisos previos. En navegador, el 23/11/2026 a las 12:00 y peso 50 %, se
+eligieron puntos cercanos distintos del caso exacto: la rápida muestra
+224 m y 8 % de sombra, frente a 234 m y 45 % de la alternativa, con un
+ahorro estimado de 76 m al sol. Las cifras de pantalla están redondeadas.
+No se hacen commits.
+
+## Reutilización de trabajo en consultas repetidas
+
+`coordinate-routes.mjs` conserva una única selección de puntos y un único
+análisis de cobertura del grafo. Así no vuelve a buscar los mismos puntos
+ni a comprobar todos los caminos del campus al repetir una consulta. También
+reutiliza el recorrido cubierto que sirve para limitar las consultas al shader.
+No se guarda una lista ilimitada de rutas. El worker trata el grafo y el manifest
+como inmutables: sustituir el objeto grafo invalida estos datos y la foto de
+sombra; cambiar los puntos invalida su selección. La foto solar sigue
+invalidándose al cambiar sol o franja. Si cambian archivos de modelos o el
+manifest durante la ejecución, hay que reiniciar el proceso de rutas.
+
+Prueba real en esta máquina con el caso de 249,69 m: primera consulta de
+2.128 ms (incluye cargar Python/OpenGL y 3.042 consultas nativas). Las cinco
+repeticiones tardan 37,1 / 32,2 / 45,5 / 19,9 / 20,1 ms, sin nuevas llamadas
+al shader y conservando exactamente la ruta y el ahorro de 65,08 m al sol.
+Antes de reutilizar cobertura y puntos, las repeticiones medidas tardaron
+entre 308,9 y 2.150,9 ms; los tiempos dependen de la carga del ordenador y
+no son una garantía para cualquier recorrido. La carga inicial sigue siendo
+costosa. Se superan 45 pruebas del backend, incluida la invalidación al
+sustituir el grafo. Las tres invocaciones de `binding.gyp` también resuelven
+rutas existentes desde el auxiliar trasladado a `backend/scripts`.

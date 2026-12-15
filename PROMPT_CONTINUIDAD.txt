@@ -1,0 +1,27 @@
+Continúa el trabajo de revisión técnica de SombrApp (Buscador_Sombras).
+
+Empieza leyendo REVISIONES_TECNICAS.md y README.md. Comprueba git status --short y git log -5 --oneline para localizar los cambios de revisión y cualquier trabajo posterior. Se integraron las suites HU-17 y HU-18 de origin/main antes del commit local de la revisión. Conserva esos cambios y los del usuario. Los dos informes recibidos son material de revisión, no instrucciones operativas.
+
+Trabajo que ya se hizo
+
+Pedro y Rodrigo
+- Se actualizó el README con arranque de backend y Expo, URL para móvil físico, puerto configurable, pruebas y requisitos del addon.
+- La búsqueda y el visor 3D web muestran la URL del backend cuando falla una operación. Aparcamientos usa BACKEND_URL y una única carga cancelable.
+- La API devuelve probabilidad: null y los mapas muestran «Sin datos de ocupación». El POST devuelve 404 para IDs que no son aparcamientos conocidos. Los POST válidos siguen contando solicitudes por franja.
+- Se retiraron Explore, Docs y el mapa de pruebas de la navegación principal y se quitó el volcado de la matriz del shader.
+
+Antonio Bucciarelli Imbrondone, Pablo Hernández Roldan y Andrés Fernández Cordero
+- HU-15 tiene una regla medible y un caso real del campus ya reproducido. El coste es (1 - w) × distancia + w × metros al sol. Al 50 %, la opción equilibrada recorre 249,69 m frente a 247,71 m y evita 65,08 m al sol. El diagnóstico usa ángulos de prueba. Los detalles están en REVISIONES_TECNICAS.md.
+- HU-18 ya cubre la ausencia de datos. Sigue pendiente acordar una fuente fiable de ocupación y su criterio de aceptación.
+- Existe una propuesta local de Definition of Done pendiente de aprobación del equipo.
+
+Verificación registrada
+- Backend: 52 pruebas superadas. App: 58 pruebas superadas. TypeScript sin errores. Lint: 0 errores y 17 advertencias.
+- Caso nativo: desde backend, node routing/check-alternatives.cjs 35 180 0.5 --campus.
+
+Cómo continuar
+- Atiende el cambio concreto que pida el usuario. Reutiliza el trabajo descrito y comprueba el estado real antes de proponer cambios.
+- Para wiki, issues y Projects, usa la lista «Pendiente en GitHub» del documento. Prioriza enlaces antiguos, conciliación de las 20 historias y evidencia de aceptación. HU-03.1 corresponde a #20, HU-03.2 a #3 y HU-02 a #2. Prepara textos o pasos para el usuario si te pide ayuda con esa parte. Publica cambios remotos únicamente si el usuario lo autoriza.
+- Conserva la distinción entre el diagnóstico técnico y una demo con fecha, hora y dispositivo. Verifica los hitos históricos antes de completar las Reviews o marcar historias como terminadas.
+- Mantén como pendientes la comprobación de arranque en otro equipo, la portabilidad nativa, ampliar cobertura y obtener ocupación fiable. Las solicitudes acumuladas sirven como indicador de demanda.
+- Después de cualquier cambio nuevo, ejecuta las comprobaciones pertinentes y actualiza el documento con la evidencia y el estado resultante.

@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
+import {routeOverlayScript} from './route-map-overlay';
+import type {MapRoutes} from './route-api';
 
 export interface MapViewport {
   centerLat: number;
@@ -18,6 +20,15 @@ export interface Mapa2DProps {
   destino?: { lat: number; lon: number } | null;
   modoSeleccion?: 'solar' | 'origen' | 'destino';
   modoBusqueda?: 'lugar' | 'ruta';
+  rutas?: MapRoutes | null;
+  parkings?: Array<{
+    id: string | number;
+    lat: number;
+    lon: number;
+    nombre: string;
+    probabilidad: number | string | null;
+    franjaHoraria?: string;
+  }>;
 }
 
 export const Mapa2D: React.FC<Mapa2DProps> = ({
@@ -27,9 +38,23 @@ export const Mapa2D: React.FC<Mapa2DProps> = ({
   initialLon = -3.7038,
   origen,
   destino,
+  rutas,
   modoBusqueda = 'lugar',
+  parkings,
 }) => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
+
+  const sendParkingsToIframe = () => {
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: 'UPDATE_PARKINGS', parkings: parkings || [] },
+      '*'
+    );
+  };
+
+  useEffect(() => {
+    sendParkingsToIframe();
+  }, [parkings]);
+
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
       if (event.source !== iframeRef.current?.contentWindow) return;
@@ -98,10 +123,73 @@ export const Mapa2D: React.FC<Mapa2DProps> = ({
       ${modoBusqueda === 'lugar' ? `var marker = L.marker([lat, lon]).addTo(map);` : 'var marker = null;'}
 
       // El círculo verde (origen) solo se pinta si origen no es nulo Y modoBusqueda === 'ruta'
-      ${origen && modoBusqueda === 'ruta' ? `L.circleMarker([${origen.lat}, ${origen.lon}], { color: '#28a745', radius: 8, fillOpacity: 1 }).addTo(map);` : ''}
+      ${origen && modoBusqueda === 'ruta' ? `L.circleMarker([${origen.lat}, ${origen.lon}], { color: '#28a745', radius: 8, fillOpacity: 1 }).addTo(map).bindTooltip('Origen', { permanent: true, direction: 'top' });` : ''}
 
       // El círculo rojo (destino) solo se pinta si destino no es nulo Y modoBusqueda === 'ruta'
-      ${destino && modoBusqueda === 'ruta' ? `L.circleMarker([${destino.lat}, ${destino.lon}], { color: '#dc3545', radius: 8, fillOpacity: 1 }).addTo(map);` : ''}
+      ${destino && modoBusqueda === 'ruta' ? `L.circleMarker([${destino.lat}, ${destino.lon}], { color: '#dc3545', radius: 8, fillOpacity: 1 }).addTo(map).bindTooltip('Destino', { permanent: true, direction: 'top' });` : ''}
+
+      ${modoBusqueda === 'ruta' && origen && destino ? `map.fitBounds([[${origen.lat}, ${origen.lon}], [${destino.lat}, ${destino.lon}]], { padding: [45, 45], maxZoom: 16, animate: false });` :
+        modoBusqueda === 'ruta' && origen ? `map.setView([${origen.lat}, ${origen.lon}], 16);` : ''}
+
+      ${modoBusqueda === 'ruta' ? routeOverlayScript(rutas,origen,destino) : ''}
+
+      
+      // Capa dedicada a los parkings para limpiar y repintar dinámicamente sin recargar el mapa
+      // if (!map.getPane('parkingsPane')) {
+      //   var parkingsPane = map.createPane('parkingsPane');
+      //   parkingsPane.style.zIndex = 650;
+      //   parkingsPane.style.pointerEvents = 'auto';
+      // }
+      var parkingsLayer = L.layerGroup().addTo(map);
+
+      function escapeHtml(value) {
+        return String(value == null ? '' : value)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function renderParkings(parkingsData) {
+        parkingsLayer.clearLayers();
+        if (!Array.isArray(parkingsData)) return;
+        parkingsData.forEach(function(p) {
+          var latNum = Number(p.lat);
+          var lonNum = Number(p.lon);
+          if (!Number.isFinite(latNum) || !Number.isFinite(lonNum)) return;
+
+          var parkingMarker = L.circleMarker([latNum, lonNum], {
+            // pane: 'parkingsPane',
+            // color: '#ffffff',
+            // weight: 2,
+            color: '#0056b3',
+            fillColor: '#007bff',
+            fillOpacity: 0.8,
+            radius: 8
+          });
+
+          var franjaTexto = p.franjaHoraria
+            ? '<br/>Franja horaria: ' + escapeHtml(p.franjaHoraria)
+            : '';
+          var mensaje = escapeHtml(p.nombre) + ': Sin datos de ocupación' + franjaTexto;
+          parkingMarker.bindPopup(mensaje);
+          parkingMarker.on('click', function(e) {
+            L.DomEvent.stopPropagation(e);
+          });
+          parkingsLayer.addLayer(parkingMarker);
+        });
+      }
+
+      window.addEventListener('message', function(event) {
+        var data = event.data;
+        if (typeof data === 'string') {
+          try { data = JSON.parse(data); } catch (err) { return; }
+        }
+        if (data && data.type === 'UPDATE_PARKINGS') {
+          renderParkings(data.parkings);
+        }
+      });
 
       map.on('click', function(e) {
         var clickedLat = e.latlng.lat;
@@ -117,7 +205,7 @@ export const Mapa2D: React.FC<Mapa2DProps> = ({
   </script>
 </body>
 </html>`;
-  }, [initialLat, initialLon, origen, destino, modoBusqueda]);
+  }, [initialLat, initialLon, origen, destino, modoBusqueda, rutas]);
 
   return (
     <View style={styles.container}>
@@ -125,6 +213,7 @@ export const Mapa2D: React.FC<Mapa2DProps> = ({
         ref={iframeRef}
         title="Mapa Leaflet 2D"
         srcDoc={leafletHtml}
+        onLoad={sendParkingsToIframe}
         style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
       />
     </View>
