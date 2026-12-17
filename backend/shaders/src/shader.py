@@ -47,14 +47,14 @@ if cmodule.firstPass():
     print("shadow=%d"%shadow)
 
 def castShadows(vertices:np.array, matrix:np.array, length:int, *args)->pygame.Surface:
-    print("castShadows")
+    ##print("castShadows")
     glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT)
     glBufferData(GL_ARRAY_BUFFER, vertices, GL_STATIC_DRAW)
     glUniformMatrix4fv(shadow, 1, GL_TRUE, matrix)
     glDrawArrays(GL_TRIANGLES, 0, length)
     res=np.empty((256, 256), np.int8)
     glReadPixels(0, 0, 256, 256, GL_RED, GL_BYTE, res)
-    print(res)
+    ##print(res)
     return res
 
 def getShadeAt(surface, x, y):

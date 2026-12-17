@@ -13,8 +13,9 @@
 #define OFFSET_SIZE 64
 #define borrowed
 #define stolen
-#define USE_BACKSLASH
+//#define USE_BACKSLASH
 #define INDEX_TEXTURE(ptr, x, y) (((char*)(ptr))[((x)<<5)+((y)>>3)]&(1<<((y)&7)))
+#undef $DEBUG
 
 typedef unsigned char uchar;
 typedef unsigned short ushort;
@@ -617,11 +618,9 @@ int getModelMatrix(Model* model[DIAMETER][DIAMETER], ushort x, ushort y){
             model[i][j]=getModel(OFFSET_TILE(x, i), OFFSET_TILE(y, j));
             if(model[i][j]==NULL)
                 return -1;
+            incref(model[i][j]);
         }
     }
-    for(int i=0;i<DIAMETER;i++)
-        for(int j=0;j<DIAMETER;j++)
-            incref(model[i][j]);
     return 0;
 }
 
