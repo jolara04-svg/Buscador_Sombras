@@ -75,3 +75,10 @@ Como comprobación con el addon, usa el origen `40.4164905, -3.7050873` y el des
 - José Manuel Lara Domenech
 - Víctor Sanchez Romero
 - Ouyang Zhou Zhou
+
+## Documentación
+
+- [Memoria del proyecto](https://github.com/jolara04-svg/Buscador_Sombras/wiki/Memoria)
+- [Wiki del proyecto](https://github.com/jolara04-svg/Buscador_Sombras/wiki/Home)
+- [Backlog de producto](https://github.com/jolara04-svg/Buscador_Sombras/wiki/Backlog-de-producto)
+- [Historias de usuario](https://github.com/jolara04-svg/Buscador_Sombras/wiki/Historias-de-usuario)
