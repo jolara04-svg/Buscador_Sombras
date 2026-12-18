@@ -668,7 +668,7 @@ Gracias a la experiencia acumulada, a la resolución prioritaria de los bugs pen
 
 En todos los sprints, a excepción del primero, a alguien del equipo se le asignó la tarea de pensar en posibles riesgos, junto a su probabilidad e impacto y una breve propuesta a medida de mitigación. 
 
-Los riesgos más significativos fueron recogidos en la página *Riesgos* de la wiki, junto con aquellos señalados durante las RTFs.
+Los riesgos más significativos fueron recogidos en la página [*Riesgos*](Riesgos) de la wiki, junto con aquellos señalados durante las RTFs.
 
 Según la página de riesgos, el procedimiento de gestión es el siguiente:
 
@@ -686,13 +686,13 @@ Según la página de riesgos, el procedimiento de gestión es el siguiente:
 | RSK-01 | El addon C/Python/OpenGL puede fallar en una instalación limpia, en Linux sin pantalla o al mover el proyecto. El código usa pygame.display.set_mode y deriva rutas de `__FILE__`. | Intolerable: Probabilidad alta e impacto crítico. | Alta: Este riesgo se materializa en el momento en el que se mueva algo de sitio o cambien las condiciones de contorno | Crítico: Inhabilita una de las funciones importantes. | Desactivar la recomendación de ruta sombreada y ofrecer solo una ruta rápida si está disponible, mostrando el motivo. No declarar el motor portable. | No se ha materializado. |
 | RSK-02 | La vista `ShadowMap.tsx` usa elementos HTML y un ciclo WebGL no adaptado al render nativo. Puede cerrar la app en Android/iOS. | Intolerable: Probabilidad alta e impacto crítico. | Alta: No es esperable que algo no adaptado a móviles funcione correctamente en éstos. | Crítico: SombrApp se ha planteado como una aplicación para móviles, y la materialización de este riesgo recortaría gravemente la funcionalidad o imposibilitaría su normal funcionamiento. | Ocultar temporalmente esa vista nativa y mantener la vista 2D básica con un mensaje claro. | No se ha materializado. |
 | RSK-03 | La fecha/hora solar y la consulta por punto pueden producir una clasificación incorrecta. `calculateSunPosition` usa getters locales y `buildShadowTimeline` no recibe actualmente una máscara geométrica desde su llamador principal. | Alta: Probabilidad alta e imacto alto | Alta: No sabemos cómo gestiona las fechas. | Alto: Afecta gravemente a una funcionalidad no esencial. | Etiquetar la consulta como experimental y devolver «Sombra no calculable» cuando no exista geometría verificada. | No se ha materializado explícitamente. |
-| RSK-04 | Cobertura incompleta de chunks/grafo produce rutas desconocidas o 422 fuera de la zona cubierta. | Alta: Probabilidad alta e impacto alto. | Alta: | Alto: Puede producir que se calculen mal las rutas o las sombras, afectando gravemente a la experiencia de usuario. | Ofrecer la ruta rápida solo si es válida y señalar el área o tramo sin cobertura. No presentar lo desconocido como exposición solar. | No se ha materializado. |
+| RSK-04 | Cobertura incompleta de chunks/grafo produce rutas desconocidas o 422 fuera de la zona cubierta. | Alta: Probabilidad alta e impacto alto. | Alta | Alto: Puede producir que se calculen mal las rutas o las sombras, afectando gravemente a la experiencia de usuario. | Ofrecer la ruta rápida solo si es válida y señalar el área o tramo sin cobertura. No presentar lo desconocido como exposición solar. | No se ha materializado. |
 | RSK-05 | La disponibilidad de aparcamiento se deriva de solicitudes acumuladas, no de observaciones fiables de ocupación. El POST acepta IDs arbitrarios y persiste de forma síncrona. | Alta: Probabilidad alta e impacto alto | Alta: No tenemos usuarios para que funcione. | Alto: La funcionalidad no se tiene por que devuelve basura. | Etiquetar la consulta como experimental y devolver «Sombra no calculable» cuando no exista geometría verificada. | No se ha materializado. |
 | RSK-06 | Un bloqueo único del cliente nativo puede rechazar peticiones concurrentes y ocultar errores de diagnóstico. | Medio: Probabilidad media e impacto alto. | Media: Es algo que no debería pasar, pero que no es descabellado que pase | Alto: Los errores asociados aparentan ser complicados de arreglar. | Reintento controlado o respuesta explícita de servicio ocupado. No mantener una petición cliente cancelada como si hubiera cancelado el proceso servidor. | No se ha materializado. |
 | RSK-07 | La app móvil puede ignorar la URL configurada del backend en las operaciones de parking, y quedarse apuntando a localhost:3000. | Alta: Probabilidad alta e impacto alto. | Alta: Ya hemos tenido problemas con la versión móvil y localhost. | Alto: Se produce una pérdida de funcionalidad no esencial. | Mostrar URL y causa de conexión en el error, sin borrar datos de la pantalla ni registrar una solicitud falsa. | No se ha materializado. |
 | RSK-08 | Errores de orientación, falta de datos o diferencia entre edificios y árboles pueden producir sombras o rutas engañosas. | Media: Probabilidad media e impacto alto. | Media: Es un error perfectamente posible. | Alto: Las rutas, una parte importante de la funcionalidad, estará mal. | Desactivar la capa o ruta cuya precisión no esté verificada y mostrar una advertencia localizada. | Nos lo han señalado en las RTFs, y explica un par de cosas. |
 | RSK-09 | La documentación, las issues y el trabajo de sprint pueden desincronizarse, haciendo que una issue cerrada se interprete como aceptación. | Alta: Probabilidad alta e impacto medio. | Alta: Al haber que tocar en varios sitios, la probabilidad de un despiste aumenta considerablemente. | Medio: No es un arreglo particularmente difícil. | Reconciliar backlog e issues antes de la Review y publicar las diferencias como pendientes, sin reescribir los cierres históricos. |
-| RSK-10 | La dependencia de fuentes externas, CDNs o datos geoespaciales incompletos puede degradar el mapa y la búsqueda. | Media: Probabilidad media e impacto medio. | Media:  | Medio: Se degrada la calidad del servicio, pero no gravemente. | Servir la última copia local conocida, mostrar su fecha y permitir reintentar la actualización. | No se ha materializado. |
+| RSK-10 | La dependencia de fuentes externas, CDNs o datos geoespaciales incompletos puede degradar el mapa y la búsqueda. | Media: Probabilidad media e impacto medio. | Media | Medio: Se degrada la calidad del servicio, pero no gravemente. | Servir la última copia local conocida, mostrar su fecha y permitir reintentar la actualización. | No se ha materializado. |
 
 ### 3.2. Revisiones Técnicas Formales (RTF)
 * **RTFs realizadas a otros grupos:**
@@ -777,30 +777,35 @@ Siguiendo los apuntes de la asignatura, se ha tomado como unidad de prueba la **
 
 **Unidades cubiertas:**
 
-- Enrutamiento y grafos: `createCompactRouter`, `createRouteService`, `createRollingPlanner`, `createVictorRouteService`, `dijkstra`, `makeAdjacency`, `evaluateEdge`, `maskAt`, `atlasAt`, `snapRoutePoints`.
-- Servidor y API: endpoints `/manifest`, `/manifest/trees`, `/tiles`, `/chunk`, `/api/search`, `/api/routes`.
-- Addon nativo C++: `shadowcalc.initialize`, `shadowcalc.isInitialized`.
-- Lógica móvil: `ChunkStream`, `getMapGesture`, `calculateSunPosition`, `buildShadowTimeline`, `seasonal-solar`, `shadow-map-projection`, `shadersSombras`, `shadow-settings`, `route-api`, `route-comparison`, `route-map-overlay` y la pantalla principal `src/app/index.tsx` (UI simulada).
+- **Enrutamiento y grafos:** `createCompactRouter`, `createRouteService`, `createRollingPlanner`, `createVictorRouteService`, `createNativeRouteClient`, `installVictorRoutes`, `dijkstra`, `makeAdjacency`, `evaluateEdge`, `maskAt`, `atlasAt`, `snapRoutePoints`, `validateRouteRequest`, `buildGraph`, `combineShadowSources`, `unproject`, `victorAngles`.
+- **Servidor y API:** endpoints `/manifest`, `/manifest/trees`, `/tiles`, `/chunk`, `/api/search`, `/api/routes`, `/api/parkings` y `/api/parkings/:id/request`; persistencia en `parking_stats.json`.
+- **Addon nativo C++:** `shadowcalc.initialize`, `shadowcalc.isInitialized`.
+- **Proyección y viewport de sombras:** `mercator`, `chunkReference`, `shadowTilesForViewport`, `getShadowCastMatrix`, `sourceOpacity`.
+- **Lógica móvil:** `ChunkStream`, `getChunkMarkerKey`, `getMapGesture`, `calculateSunPosition`, `buildShadowTimeline`, `seasonal-solar`, `ESTACIONES`, `fechaRepresentativaDeEstacion`, `estacionDeFecha`, `formatearFechaLocal`, `shadow-map-projection`, `shadersSombras`, `shadow-settings`, `route-api`, `route-comparison`, `route-map-overlay`, `buildRouteRequest`, `fetchRoute`, `routeOverlayScript`, `routeComparisonText`, `formatSelectedPoint`, `formatIntervalDuration`, `formatQueryDate`, `intervalColor` y la pantalla principal `src/app/index.tsx` (UI simulada).
+- **Helper de integración:** `backend/test/server-launcher.js` (no es una unidad de prueba, sino un auxiliar que levanta el servidor en un puerto dinámico).
 
 **Funcionalidades cubiertas:**
 
-- Cálculo de posición solar y simulación astronómica (solsticios, equinoccios, hemisferios, ecuador).
-- Franjas de sombra y líneas temporales.
-- Enrutamiento óptimo ponderado por sombra y distancia.
-- Carga, deduplicación y desalojo de chunks 3D.
-- Gestos táctiles del mapa.
-- Estacionalidad (HU-10) y opacidad de capas (HU-08).
-- Búsqueda de lugares y API backend.
-- Selección de origen/destino en UI simulada.
+- Cálculo de posición solar y simulación astronómica (solsticios, equinoccios, hemisferios, ecuador) (HU-05, HU-06).
+- Franjas de sombra y líneas temporales (HU-08, HU-09).
+- Estacionalidad (HU-10) y opacidad de capas (HU-07, HU-08).
+- Enrutamiento óptimo ponderado por sombra y distancia, con validación de peticiones y adaptador Victor (HU-13, HU-14, HU-15).
+- Consulta de aparcamientos cercanos (HU-17) y registro/conteo de consultas con persistencia en `parking_stats.json` (HU-18).
+- Carga, deduplicación y desalojo de chunks 3D (HU-02, HU-03.2).
+- Gestos táctiles del mapa (HU-03.1, HU-03.2).
+- Búsqueda de lugares y selección de origen/destino en UI simulada (HU-11, HU-12).
 
 **Tabla resumen de archivos de test:**
 
 | Archivo de test | Herramienta | Unidad/componente | Funcionalidad cubierta | Tipo |
 | :--- | :--- | :--- | :--- | :--- |
 | `backend/test/compact-routing.test.js` | `node:test` | `createCompactRouter`, `makeAdjacency`, `dijkstra` | Enrutamiento CSR y comparación con Dijkstra (HU-13, HU-14) | Unitaria |
-| `backend/test/coordinate-routing.test.js` | `node:test` | `createRouteService`, `snapRoutePoints` | Rutas por coordenadas, caché, cobertura, snap points (HU-13, HU-14, HU-15) | Unitaria |
+| `backend/test/coordinate-routing.test.js` | `node:test` | `createRouteService`, `snapRoutePoints`, `validateRouteRequest` | Rutas por coordenadas, caché, cobertura, snap points (HU-13, HU-14, HU-15) | Unitaria |
 | `backend/test/rolling-routing.test.js` | `node:test` | `createRollingPlanner` | Planificación temporal deslizante (HU-14, HU-15) | Unitaria |
-| `backend/test/server.test.js` | `node:test` + Express | Endpoints API | `/manifest`, `/manifest/trees`, `/tiles`, `/chunk`, `/api/search` | Integración HTTP |
+| `backend/test/server.test.js` | `node:test` + Express | Endpoints API | `/manifest`, `/manifest/trees`, `/tiles`, `/chunk`, `/api/search`, `/api/routes`, `/api/parkings` | Integración HTTP |
+| `backend/test/parking-hu17.test.js` | `node:test` + Express | Endpoint `/api/parkings` | Consulta de aparcamientos cercanos: ordenación por distancia, filtrado por radio, validación de coordenadas, límite de 30 resultados (HU-17) | Integración HTTP |
+| `backend/test/parking-hu18.test.js` | `node:test` + Express + FS | Endpoint `POST /api/parkings/:id/request` | Registro y conteo de consultas de aparcamiento por hora, persistencia en `parking_stats.json`, validación de IDs (HU-18) | Integración HTTP / FS |
+| `backend/test/server-launcher.js` | `node:net`, `node:http` | Reasignación de puertos | Lanzamiento de servidor Express en puerto dinámico para los tests de integración de parkings | Helper / auxiliar (no es test; 0 pruebas) |
 | `backend/test/shadow-routing.test.js` | `node:test` | `maskAt`, `atlasAt`, `evaluateEdge`, `dijkstra`, `buildGraph`, `combineShadowSources` | Sombras, atlas, Dijkstra (HU-07, HU-14) | Unitaria |
 | `backend/test/victor-routing.test.js` | `node:test` | `createVictorRouteService`, `createNativeRouteClient`, `installVictorRoutes` | Adaptador Victor, proceso nativo, HTTP (HU-14, HU-15) | Unitaria |
 | `backend/shaders/test/test.js` | `node:test` | `shadowcalc` (addon C++) | Inicialización, argumentos, errores nativos (HU-07) | Unitaria |
@@ -838,6 +843,19 @@ node --napi-modules test/test.js
 
 **Evidencia de ejecución:**
 
+- **Backend:** 63 pruebas, 63 superadas, 0 fallos, ~631 ms.
+- **Mobile-app:** 60 pruebas, 60 superadas, 0 fallos, ~1.062 ms.
+- **Shaders:** 9 pruebas, 9 superadas, 0 fallos.
+- **Total ejecutado y superado:** 132 pruebas (63 backend + 60 mobile-app + 9 shaders).
+
+**Cuándo se ejecutaban:**
+
+- Antes de commits que tocaban lógica solar, sombras, chunks, rutas o la pantalla principal.
+- Como comprobación de que los cambios no rompían funcionalidades ya existentes (por ejemplo, al ajustar los frames fijos de la simulación solar o al modificar `ShadowMap`), volviendo a ejecutar los tests que ya estaban escritos.
+- No había un sistema automático que ejecutara las comprobaciones cada vez que se subía código a GitHub. Cada miembro del equipo ejecutaba los tests, la comprobación de tipos (`npx tsc --noEmit`) y el lint en su propio ordenador antes de hacer un commit importante.
+
+**Evidencias visuales:** 
+
 ![Tests backend 1](https://github.com/jolara04-svg/Buscador_Sombras/raw/main/docs/evidencias/tests-backend1.jpg)
 
 *Figura 1. `node --test test/*.test.js` (primera parte)*
@@ -858,18 +876,6 @@ node --napi-modules test/test.js
 
 *Figura 5. `node --napi-modules test/test.js` en backend/shaders: 9 pruebas, 9 superadas.*
 
-- **Backend:** 63 pruebas, 63 superadas, 0 fallos, ~631 ms.
-- **Mobile-app:** 60 pruebas, 60 superadas, 0 fallos, ~1.062 ms.
-- **Shaders:** 9 pruebas, 9 superadas, 0 fallos.
-- **Total ejecutado y superado:** 132 pruebas (63 backend + 60 mobile-app + 9 shaders).
-
-**Cuándo se ejecutaban:**
-
-- Antes de commits que tocaban lógica solar, sombras, chunks, rutas o la pantalla principal.
-- Como comprobación de que los cambios no rompían funcionalidades ya existentes (por ejemplo, al ajustar los frames fijos de la simulación solar o al modificar `ShadowMap`), volviendo a ejecutar los tests que ya estaban escritos.
-- No había un sistema automático que ejecutara las comprobaciones cada vez que se subía código a GitHub. Cada miembro del equipo ejecutaba los tests, la comprobación de tipos (`npx tsc --noEmit`) y el lint en su propio ordenador antes de hacer un commit importante.
-
-**Evidencias visuales:** *[pendiente de adjuntar capturas de las salidas de backend y mobile-app]*.
 
 ---
 
@@ -958,7 +964,7 @@ Mi *workflow* para el código consistía en:
 2.  Diseñar un *prompt* eficiente y pasárselo a DeepSeek para que me indicara cómo mejorarlo y si existía riesgo de que Gemini CLI se bloqueara.
 3.  Enviar el *prompt* a Gemini CLI (a menudo pidiendo primero un plan sin modificar código) y aceptar o denegar los *diffs* propuestos.
 
-Para la documentación, redactaba todas mis ideas y la proto-estructura de la sección, y le pedía a la IA que mejorara la redacción y la claridad. Además, usé la IA como apoyo para localizar y listar archivos del repositorio (por ejemplo, enumerar los archivos de test y las dependencias de testing de los `package.json`), lo que me ayudó a hacer inventario de lo que ya existía antes de redactar la sección de pruebas.
+Para la documentación, redactaba todas mis ideas y la proto-estructura de la sección, y le pedía a la IA que mejorara la redacción y la claridad.
 
 **Víctor**
 Yo apenas he utilizado la IA (de hecho, no tengo ni la suscripción gratuita). Por tanto, mi experiencia ha sido principalmente pegarme contra las IAs de los demás. En palabras de José:
@@ -987,13 +993,13 @@ Sin IA, se tarda la vida en hacer las cosas (especialmente si estás escribiendo
   - **Corrección de errores generales de la aplicación.** Solución de incidencias relacionadas con peticiones duplicadas, resultados desactualizados del buscador, permisos de geolocalización, errores de conexión con el backend y reinicio del estado de la simulación solar.
   - **Corrección de errores en (HU-17, HU-18).** En base al código de `Jose` y `Min`se han corregido algunos errores relacionados con la detección de que no hay aparcamiento.
   - **Revisiones técnicas y documentación.** Análisis y corrección de las incidencias detectadas durante las revisiones técnicas, actualización del `README.md`, elaboración de `REVISIONES_TECNICAS.md` y documentación de las soluciones implementadas.
-  - **Verificación general del proyecto.** Ejecución y comprobación de las suites de pruebas del proyecto, con un resultado final de 123 pruebas superadas (63 del backend y 60 del frontend), además de la verificación de TypeScript y ESLint sin errores, especialmente durante el Sprint 6.
+  - **Verificación general del proyecto.** Ejecución y comprobación de las suites de pruebas del proyecto, con un resultado final de 132 pruebas superadas (63 del backend, 60 del frontend y 9 de los shaders), además de la verificación de TypeScript y ESLint sin errores, especialmente durante el Sprint 6.
 
   **Gestión:**
-  - **Issues:**He conectado las historias de usuario redactadas por `Min` al tablero e Issues, y movilizado las tareas y marcarlas como done si se terminan en un Sprint.
+  - **Issues:** He conectado las historias de usuario redactadas por `Min` al tablero e Issues, y movilizado las tareas y marcarlas como done si se terminan en un Sprint.
   - **Restrospective & Reviews:** He contribuido a la redacción de los retrospectives y reviews de los primeros sprints.
-  - **Riesgos:** aportaciones puntuales en la redacción de posibles riesgos.
-  - **RTFs:** He aportado a la realización del RTF a la app SaludOS  y redactado el acta, mientras que he recibido los cambios y modificado a última hora, los errores más grandes que nos han encontrado en las RTFs hacia nuestro proyecto.
+  - **Riesgos:** aportaciones puntuales en la redacción de posibles riesgos. 
+  - **RTFs:**  He aportado a la realización del RTF a la app SaludOS  y redactado el acta, mientras que he recibido los cambios y modificado a última hora, los errores más grandes que nos han encontrado en las RTFs hacia nuestro proyecto.
 
 * **Contribución a la memoria:** 
   - Sección 2.8: **Descripción del contenido del repositorio en GitHub.** (Cómo habéis usado Issues, Projects, Wiki, PRs).
@@ -1067,3 +1073,4 @@ Sin IA, se tarda la vida en hacer las cosas (especialmente si estás escribiendo
   + La sección **3. Otras tareas de gestión del proyecto**, en base al material de los compañeros.
   + Mi parte de la sección **5.4. Contribución individual en el uso de IA**
   + Mi parte de la sección **6. Descripción del trabajo realizado por cada miembro del grupo**
+
